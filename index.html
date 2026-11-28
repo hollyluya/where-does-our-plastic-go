@@ -1968,18 +1968,33 @@ const ZONE_BG_VAR = { journey: "--bg", dark: "--dark-bg", paper: "--paper-bg" };
    - classes on <html> recolour the small overlays (navigation, arrows, language button)
    Called for every zone change: forwards, backwards, navigation jumps, Back to top.
    override = a colour to use instead (the card view while it covers the screen). */
+const zoneColor = {};                // the three colours, read once from the CSS variables
+function zoneBg(name) {
+  if (!zoneColor[name]) zoneColor[name] = getComputedStyle(root).getPropertyValue(ZONE_BG_VAR[name]).trim();
+  return zoneColor[name];
+}
+/* no "same zone → skip": every call sets all three (it is cheap) */
 function applyZoneColors(name, override) {
   themeNow = name;
   root.classList.toggle("theme-dark", name === "dark");
   root.classList.toggle("theme-paper", name === "paper");
-  const c = override || getComputedStyle(root).getPropertyValue(ZONE_BG_VAR[name]).trim();
+  const c = override || zoneBg(name);
   root.style.backgroundColor = c;
   document.body.style.backgroundColor = c;
   if (themeMeta) themeMeta.setAttribute("content", c);
 }
 function syncThemeColor(override) { applyZoneColors(themeNow, override); }
-function setTheme(name) {            // called on every frame: only acts when the zone really changes
-  if (name !== themeNow) applyZoneColors(name);
+function setTheme(name) { applyZoneColors(name); }     // called on every frame while drawing
+
+/* Make phone Safari read its bar colour again: setting the SAME colour again is "no change" to the
+   browser and is ignored, so first set an almost identical colour (1 step off, invisible), then the
+   real one on the next frames — a real change that Safari has to pick up. */
+function refreshBars(name) {
+  const c = zoneBg(name);
+  const n = parseInt(c.slice(1), 16);
+  const near = "#" + ((n & 1 ? n - 1 : n + 1) >>> 0).toString(16).padStart(6, "0");
+  applyZoneColors(name, near);
+  requestAnimationFrame(() => requestAnimationFrame(() => applyZoneColors(name)));
 }
 
 /* join them: the sections start one screen after Stop E, so between the two
@@ -2016,6 +2031,7 @@ function update() { render(); updateArrows(); }
 function startJourney() {
   if (mode !== "start") return;
   mode = "journey";
+  refreshBars("journey");                              // entering the map: bar colours set explicitly
   magnet.setBusy(true);                                // input ignored while the Start screen slides away
   const from = introY, t0 = performance.now(), ms = REDUCED ? 1 : START_MS;
   const step = (now) => {
@@ -2023,7 +2039,7 @@ function startJourney() {
     introY = from * (1 - ease(p));
     render();
     if (p < 1) requestAnimationFrame(step);
-    else { introY = 0; magnet.settleAt(0, 0); }
+    else { introY = 0; magnet.settleAt(0, 0); refreshBars("journey"); }
   };
   requestAnimationFrame(step);
 }
@@ -2152,11 +2168,10 @@ function backToTop() {
     cover.style.backgroundColor = "";
     if (!REDUCED) opening.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 450, easing: "ease" });   // Start screen fades in
     $("startBtn").focus({ preventScroll: true });
-    // everything is reset: set the Start screen colours once more, and again on the next frames
-    // (html + body background + theme-color), in case Safari refreshes its bars late
-    applyZoneColors("journey");
-    requestAnimationFrame(() => requestAnimationFrame(() => applyZoneColors("journey")));
-    setTimeout(() => { if (mode === "start") applyZoneColors("journey"); }, 500);
+    // everything is reset and the cover is gone: now make the Start screen colours a REAL change
+    // for the browser (html + body background + theme-color), and once more a moment later
+    refreshBars("journey");
+    setTimeout(() => { if (mode === "start") refreshBars("journey"); }, 500);
   }, REDUCED ? 0 : 480);
 }
 $("toTopBtn").addEventListener("click", backToTop);
