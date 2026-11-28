@@ -2,7 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- browser bar color (phone Safari top / bottom); JS keeps it equal to the current background -->
+<meta name="theme-color" content="#f8f4ec">
 <title>Where Does Our Plastic Go?</title>
 <style>
   :root {
@@ -51,7 +53,8 @@
 
   /* ---------- Stage: Start screen + Journey (moved by JS, not by scrolling) ---------- */
   .journey-stage {
-    position: fixed; inset: 0; z-index: 5; overflow: hidden;
+    position: fixed; top: 0; left: 0; right: 0; z-index: 5; overflow: hidden;
+    height: 100vh; height: 100dvh;         /* follows Safari's toolbars growing / shrinking */
     background: var(--bg); will-change: transform;
     touch-action: none;   /* phones: JS handles the swipes here */
   }
@@ -75,7 +78,8 @@
   /* ---------- Opening ---------- */
   #opening {
     position: absolute; inset: 0; z-index: 3; background: var(--bg); will-change: transform;
-    padding: 36px 20px;
+    padding: calc(36px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right))
+             calc(36px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
     display: flex; align-items: center; justify-content: center; text-align: center;
   }
   #opening .subtitle { font-size: 1.15rem; color: var(--muted); max-width: 520px; margin: 0 auto 36px; }
@@ -236,7 +240,7 @@
   .detail-inner { max-width: 720px; margin: 0 auto; }
   .detail-lead { font-size: clamp(1.3rem, 3vw, 1.75rem); font-weight: 600; line-height: 1.45; margin-bottom: 1.4em; }
   .detail-back {
-    position: absolute; top: 20px; left: 20px; z-index: 1;
+    position: absolute; top: calc(20px + env(safe-area-inset-top)); left: calc(20px + env(safe-area-inset-left)); z-index: 1;
     background: rgba(255, 255, 255, .55); border: 1px solid rgba(43, 40, 36, .35); border-radius: 999px;
     padding: 6px 20px; opacity: 0; transition: opacity .35s ease, background .2s;
   }
@@ -244,7 +248,7 @@
   .detail.show-content .detail-scroll, .detail.show-content .detail-back { opacity: 1; }
   @media (max-width: 640px) {
     .detail-scroll { padding: 80px 18px 12vh; }
-    .detail-back { top: 14px; left: 14px; }
+    .detail-back { top: calc(14px + env(safe-area-inset-top)); left: 14px; }
   }
 
   /* ---------- Dark theme for Section 6 → References (class set by JS past Stop E) ---------- */
@@ -274,6 +278,10 @@
     position: fixed; right: 18px; top: 50%; z-index: 14;
     display: flex; flex-direction: column; align-items: center;
     transform: translateY(-50%);
+    /* centered, and kept at least 24px above the ↑ button (122px from the bottom) — the same room
+       is kept at the top so it stays centered; on short screens the spacing shrinks to fit */
+    --nav-reserve: calc(146px + env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 2 * var(--nav-reserve));
     opacity: 0; visibility: hidden;
     transition: opacity .5s ease, visibility 0s linear .5s;
     --nav-ink: var(--ink); --nav-accent: var(--red); --nav-panel: var(--card);     /* Journey colors */
@@ -282,7 +290,8 @@
   .sec-nav.show { opacity: 1; visibility: visible; transition: opacity .5s ease; }
   html.theme-paper .sec-nav { --nav-ink: var(--paper-ink); --nav-accent: var(--paper-ink); --nav-panel: var(--paper-panel); }
   .sec-dot {
-    position: relative; width: 22px; height: 22px; padding: 0; border: none; background: none;
+    position: relative; width: 22px; height: 22px; flex: 0 1 22px; min-height: 12px;
+    padding: 0; border: none; background: none;
     display: grid; place-items: center; cursor: pointer;
   }
   .sec-dot::before {
@@ -293,8 +302,9 @@
   .sec-dot:hover::before, .sec-dot:focus-visible::before { opacity: 1; }
   .sec-dot.on::before { background: var(--nav-accent); border-color: var(--nav-accent); opacity: 1; transform: scale(1.25); }
   .sec-dot:focus-visible { outline: 2px solid var(--nav-ink); outline-offset: 1px; border-radius: 50%; }
-  .sec-line { position: relative; width: 2px; height: 26px; }
-  .sec-gap { height: 22px; }                     /* space between the Journey dots and the section dots */
+  .sec-line { position: relative; width: 2px; height: 26px; flex: 0 1 26px; min-height: 4px; }
+  .sec-gap { height: 22px; flex: 0 1 22px; min-height: 8px; }   /* space between the Journey dots and the section dots */
+  @media (max-height: 470px) { .sec-nav { display: none; } }  /* far too short a window: hide it rather than overlap */
   .sec-line::before { content: ""; position: absolute; inset: 0; background: var(--nav-ink); opacity: .22; border-radius: 1px; }
   .sec-fill {
     position: absolute; inset: 0; background: var(--nav-accent); border-radius: 1px;
@@ -313,13 +323,11 @@
   html.lang-out .sec-tip { opacity: 0 !important; }
   /* phones: smaller and closer to the edge, no titles */
   @media (max-width: 640px) {
-    .sec-nav { right: 4px; }
-    .sec-dot { width: 16px; height: 16px; }
+    .sec-nav { right: 2px; --nav-reserve: calc(126px + env(safe-area-inset-bottom)); }   /* phone ↑ button ends 102px up */
+    .sec-dot { width: 14px; height: 14px; flex-basis: 14px; min-height: 10px; }
     .sec-dot::before { width: 7px; height: 7px; border-width: 1.2px; }
-    .sec-nav { right: 2px; }
-    .sec-dot { width: 14px; height: 14px; }
-    .sec-line { height: 16px; width: 1.5px; }
-    .sec-gap { height: 14px; }
+    .sec-line { height: 16px; width: 1.5px; flex-basis: 16px; }
+    .sec-gap { height: 14px; flex-basis: 14px; }
     .sec-tip { display: none; }
   }
 
@@ -1565,7 +1573,7 @@ function createMagnet(track) {
   m.redraw = () => track.draw(m.pos);
 
   const edge = dir => (dir > 0 ? ze(m.idx) : zs(m.idx));
-  const arrivePos = (u, dir) => (dir > 0 ? zs(u) : ze(u));   // down → its top, up → its bottom
+  const arrivePos = (u) => zs(u);                    // always land on the top of a part (down or up)
   function span(dir) {                                 // distance to the neighbouring unit (0 = none)
     const n = m.idx + dir;
     if (!dir || n < 0 || n > lastU()) return 0;
@@ -1944,11 +1952,19 @@ function updateNav(pos, track) {
 /* color zones (colors: --bg, --dark-*, --paper-* at the top of the <style>) */
 const PAPER_FROM = chapters.findIndex(c => c.id === "note");   // the paper zone starts at the Author's Note
 let themeNow = "journey";
+/* phone Safari's top and bottom bars take this color: keep it equal to the page background */
+const themeMeta = document.querySelector('meta[name="theme-color"]');
+const ZONE_BG_VAR = { journey: "--bg", dark: "--dark-bg", paper: "--paper-bg" };
+function syncThemeColor(override) {
+  const c = override || getComputedStyle(root).getPropertyValue(ZONE_BG_VAR[themeNow]).trim();
+  if (themeMeta && c) themeMeta.setAttribute("content", c);
+}
 function setTheme(name) {            // "journey" | "dark" | "paper"
   if (name === themeNow) return;
   themeNow = name;
   root.classList.toggle("theme-dark", name === "dark");
   root.classList.toggle("theme-paper", name === "paper");
+  syncThemeColor();
 }
 
 /* join them: the sections start one screen after Stop E, so between the two
@@ -2101,6 +2117,7 @@ function resetToStart() {
   introY = VH;                                         // the Start screen covers the map again
   magnet.settleAt(0, 0);                               // red dot + camera back at Origin, colors back to the Journey
   setTheme("journey");
+  syncThemeColor();                                    // phone browser bars back to the Start screen color
   showStopContent(-1);                                 // nothing showing yet
   chapters.forEach(c => c.classList.remove("in"));
   render();
@@ -2197,6 +2214,7 @@ async function openDetail(s) {
     box.appendChild(p);
   });
   detail.style.setProperty("--c", CARD_COLOR[s.id]);
+  syncThemeColor(CARD_COLOR[s.id]);                   // phone browser bars: same color as the card view
   document.documentElement.classList.add("locked");   // page behind can't scroll
 
   // 1. card flips to its colored back
@@ -2236,6 +2254,7 @@ async function closeDetail() {
   await playBg(frames);
   detail.classList.remove("open");
   detail.setAttribute("aria-hidden", "true");
+  syncThemeColor();                                    // bars back to the page background
   bgAnim.cancel();
   bgAnim = null;
   document.documentElement.classList.remove("locked");
@@ -2388,6 +2407,7 @@ layout();
 render();
 updateArrows();
 setLang(readSavedLang(), false);      // English unless 中文 was chosen before
+syncThemeColor();
 </script>
 </body>
 </html>
