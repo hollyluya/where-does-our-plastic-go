@@ -1,0 +1,2345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Where Does Our Plastic Go?</title>
+<style>
+  :root {
+    /* ===== 区域一：Start 界面 + Journey（Origin → Stop E）的颜色 ===== */
+    --bg: #f8f4ec;          /* 背景：暖白色 */
+    --ink: #2b2824;         /* 文字：深棕黑 */
+    --muted: #7a746b;       /* 次要文字、虚线路线 */
+    --line: #ddd5c7;        /* borders */
+    --stop: #bdb7ad;        /* gray stop circles (not reached yet) */
+    --stop-active: #857e74; /* stop circle once it lights up */
+    --red: #d0453b;         /* traveler */
+    --card: #fffdf8;        /* card front */
+    --card-back: #f0e9dc;   /* card back */
+    --col: 120px;           /* width of the left column that holds the route */
+    --mark-gap: 114px;      /* desktop: from the red dot's center to the card (~100px of empty space) */
+    --card-w: 280px;        /* card width */
+
+    /* ===== 区域二：Section 6、7、8 的颜色（深色） =====
+       从 Stop E 往下滑到一半时，整个画面在 --theme-time 的时间里平滑变成这套颜色；
+       往回滑时再平滑变回来。 */
+    --dark-bg: #1f2a30;     /* 背景：深蓝灰 */
+    --dark-ink: #ece6da;    /* 正文和标题文字：暖白色（和背景对比度约 12:1，很好读） */
+    --dark-muted: #a9b5b8;  /* 次要文字：小标题 "Zoom Out"、署名、关闭按钮 */
+    --dark-line: #62737a;   /* 线条：按钮边框等 */
+    --dark-panel: #283741;  /* 稍亮一点的底色：按钮悬停、China's Story 侧边栏 */
+    --dark-accent: #e8a35f; /* 图表的重点色（Section 6、7、8 的图） */
+
+    /* ===== 区域三：作者手记 + References 的颜色（像信纸一样的米黄色） =====
+       从 Section 8 往下滑到一半时平滑切换过来。 */
+    --paper-bg: #f2e7cf;    /* 背景：信纸米黄（比 Journey 的暖白更黄一些） */
+    --paper-ink: #3a2e22;   /* 文字：深咖啡色（和背景对比度约 11:1） */
+    --paper-muted: #85705a; /* 次要文字：署名等 */
+    --paper-line: #c4ae8a;  /* 线条：按钮边框 */
+    --paper-panel: #f8f0dd; /* 稍亮一点的底色：按钮悬停 */
+
+    --theme-time: .8s;      /* 三个区域之间颜色切换用的时间 */
+  }
+  @media (max-width: 640px) { :root { --col: 48px; --mark-gap: 44px; --card-w: 260px; } }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); }
+  html, body { transition: background-color var(--theme-time) ease, color var(--theme-time) ease; }
+  html { scrollbar-gutter: stable; }
+  html.locked, html.locked body,
+  html.journey-mode, html.journey-mode body { overflow: hidden; }   /* page can't scroll */
+
+  /* ---------- Stage: Start screen + Journey (moved by JS, not by scrolling) ---------- */
+  .journey-stage {
+    position: fixed; inset: 0; z-index: 5; overflow: hidden;
+    background: var(--bg); will-change: transform;
+    touch-action: none;   /* phones: JS handles the swipes here */
+  }
+  .journey-stage.away { visibility: hidden; }
+  .world { position: absolute; left: 0; right: 0; top: 0; will-change: transform; }
+  /* page can't scroll while a stop is open */
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 17px;
+    line-height: 1.7;
+    overflow-x: hidden;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  h1, h2 { line-height: 1.25; font-weight: 600; }
+  h1 { font-size: clamp(2rem, 6vw, 3.2rem); margin: 0 0 16px; }
+  h2 { font-size: clamp(1.4rem, 3.5vw, 1.9rem); margin: 0 0 18px; }
+  p { margin: 0 0 1.1em; }
+  .wrap { max-width: 700px; margin: 0 auto; }
+  .eyebrow { text-transform: uppercase; letter-spacing: .12em; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+
+  /* ---------- Opening ---------- */
+  #opening {
+    position: absolute; inset: 0; z-index: 3; background: var(--bg); will-change: transform;
+    padding: 36px 20px;
+    display: flex; align-items: center; justify-content: center; text-align: center;
+  }
+  #opening .subtitle { font-size: 1.15rem; color: var(--muted); max-width: 520px; margin: 0 auto 36px; }
+  .btn {
+    background: var(--ink); color: var(--bg);
+    border: 1px solid var(--ink); border-radius: 999px;
+    padding: 10px 28px; transition: transform .2s;
+  }
+  .btn:hover { transform: translateY(-1px); }
+  .pill {
+    background: transparent; border: 1px solid var(--muted); color: var(--ink);
+    border-radius: 999px; padding: 4px 16px; font-size: 15px;
+  }
+  .pill:hover { background: var(--card); }
+  .refs .to-top { text-align: center; margin-top: 48px; }
+  .refs .to-top .pill { padding: 8px 22px; font-size: 16px; }
+  /* "Back to top": everything fades out, then the Start screen fades back in */
+  .journey-stage, .after { transition: opacity .45s ease, background-color var(--theme-time) ease, color var(--theme-time) ease; }
+  body.fading .journey-stage, body.fading .after { opacity: 0; }
+
+  /* ---------- Journey (route on the left, content on the right) ---------- */
+  /* the map: everything is placed by JS in map coordinates (see ROUTE) */
+  .journey { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+  #routeSvg { position: absolute; z-index: 0; pointer-events: none; overflow: visible; }
+  .route { fill: none; stroke: var(--muted); stroke-width: 3; stroke-dasharray: 10 10; opacity: .7; vector-effect: non-scaling-stroke; }
+  .stop-dot { fill: var(--stop); opacity: .5; transition: fill .5s ease, opacity .5s ease; }
+  .mark.lit .stop-dot { fill: var(--stop-active); opacity: 1; }
+  .mark image { opacity: .5; transition: opacity .5s ease; }
+  .mark.lit image { opacity: 1; }
+
+  .stop { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 1; }
+  /* card (or Origin's text): placed by JS next to / under the red dot — see ROUTE */
+  .stop-inner { position: absolute; }
+  .stop[data-enter="below"] h2, .stop[data-enter="below"] .text-col { text-align: center; }
+  .stop[data-enter="below"] .text-col { margin: 0 auto; }
+  .stage { display: grid; grid-template-columns: 260px 1fr; gap: 36px; align-items: start; }
+  .stage.no-card { grid-template-columns: 1fr; max-width: 680px; }
+  .stage.card-only { display: block; }
+  @media (max-width: 820px) { .stage { grid-template-columns: 1fr; gap: 22px; } }
+
+  /* ---------- Flip card ---------- */
+  .card {
+    position: relative; display: block; width: 100%; max-width: var(--card-w); height: 360px;
+    perspective: 1000px; cursor: pointer; border-radius: 16px;
+    transition: transform .2s ease;
+  }
+  .card:focus-visible { outline: 2px solid var(--muted); outline-offset: 4px; }
+  @media (max-width: 640px) { .card { height: 300px; max-width: 260px; } }
+  .card-inner {
+    position: relative; width: 100%; height: 100%;
+    transition: transform .7s ease; transform-style: preserve-3d;
+  }
+  .card.flipped .card-inner { transform: rotateY(180deg); }
+  .face {
+    position: absolute; inset: 0; border-radius: 16px; padding: 24px;
+    display: grid; place-items: center; text-align: center;
+    background: var(--card); border: 1px solid var(--line);
+    box-shadow: 0 6px 20px rgba(70, 55, 30, .08);
+    backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  }
+  .face.front { font-size: 1.4rem; font-weight: 600; line-height: 1.35; }
+  .face.back { transform: rotateY(180deg); background: var(--c, var(--card-back)); border-color: transparent; } /* solid stop color */
+  /* small "Flip ↻" hint in the card's bottom-right corner */
+  .flip-hint {
+    position: absolute; right: 14px; bottom: 10px;
+    font-size: 12px; font-weight: 400; letter-spacing: .04em; line-height: 1;
+    color: var(--muted); opacity: .6;
+  }
+  /* the card "peeks" at its back: every time it appears, and again while the visitor sits still */
+  @keyframes card-peek {
+    0%   { transform: rotateY(0); }
+    45%  { transform: rotateY(-20deg); }
+    100% { transform: rotateY(0); }
+  }
+  .card.peek .card-inner { animation: card-peek 1.1s ease-in-out; }
+  /* computers: the card grows a little under the mouse (size: HOVER_SCALE in the <script>) */
+  @media (hover: hover) and (pointer: fine) {
+    .card:hover { transform: scale(var(--hover-scale, 1.05)); }
+  }
+
+  /* ---------- Sections 6–8, Author's Note, References ---------- */
+  /* Section 6 → References: one column like a normal page, moved by JS (same magnet as the Journey).
+     Each section is at least one screen tall; its top is a resting point. */
+  .after { position: fixed; left: 0; right: 0; top: 0; z-index: 4; will-change: transform; }
+  .chapter { min-height: var(--vh, 100vh); padding: 14vh 20px; }
+  .signature { text-align: right; color: var(--muted); margin-top: 28px; }
+  .refs p { padding-left: 2em; text-indent: -2em; font-size: 16px; overflow-wrap: anywhere; }
+  #refs { padding-bottom: 24vh; }
+
+  /* ---------- Reveal on scroll (bottom-to-top fade, staggered 0.15s) ---------- */
+  /* fades back out (no delay) when the part leaves the screen */
+  .reveal {
+    opacity: 0; transform: translateY(28px);
+    transition: opacity .5s ease, transform .5s ease;
+  }
+  /* cards slide in from their own side: right of the dot → from the right, left → from the left */
+  .stop[data-enter="right"] .reveal { transform: translateX(48px); }
+  .stop[data-enter="left"] .reveal { transform: translateX(-48px); }
+  .stop[data-enter="above"] .reveal { transform: translateY(-28px); }
+  .in .reveal, .stop.in .reveal {
+    opacity: 1; transform: none;
+    transition-duration: .7s;
+    transition-delay: calc(var(--i, 0) * .15s);
+  }
+
+  /* ---------- Down arrow (bottom-right) ---------- */
+  .next-arrow {
+    position: fixed; right: 20px; bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 15;
+    width: 46px; height: 46px; border-radius: 50%; border: none;
+    background: var(--ink); color: var(--bg); font-size: 20px; line-height: 46px; padding: 0;
+    opacity: .85; transition: opacity .3s, transform .2s;
+  }
+  .next-arrow:hover { opacity: 1; transform: translateY(2px); }
+  .next-arrow.hidden { opacity: 0; pointer-events: none; }
+  /* ↑ button sits just above the ↓ button */
+  .prev-arrow { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .prev-arrow:hover { transform: translateY(-2px); }
+  @media (max-width: 640px) { .next-arrow { right: 14px; bottom: calc(14px + env(safe-area-inset-bottom)); width: 40px; height: 40px; line-height: 40px; font-size: 17px; }
+    .prev-arrow { bottom: calc(62px + env(safe-area-inset-bottom)); } }
+
+  /* ---------- Side box (China's Story) ---------- */
+  .sidebox {
+    position: fixed; top: 0; right: 0; height: 100%; width: min(380px, 88vw); z-index: 30;
+    background: var(--card); box-shadow: -8px 0 30px rgba(0,0,0,.1);
+    padding: 60px 28px 28px; overflow-y: auto;
+    transform: translateX(105%);
+  }
+  .sidebox, .sidebox.open { transition: transform .45s ease, background-color var(--theme-time) ease, color var(--theme-time) ease; }
+  .sidebox.open { transform: none; }
+  .sidebox h3 { margin: 0 0 14px; font-size: 1.25rem; }
+  .sidebox .close { position: absolute; top: 14px; left: 16px; background: none; border: none; font-size: 28px; line-height: 1; color: var(--muted); }
+  .backdrop { position: fixed; inset: 0; z-index: 29; background: rgba(40,35,30,.25); opacity: 0; pointer-events: none; transition: opacity .4s; }
+  .backdrop.open { opacity: 1; pointer-events: auto; }
+
+  /* ---------- Stop detail view (card color grows to fill the screen) ---------- */
+  .detail { position: fixed; inset: 0; z-index: 40; color: var(--ink); visibility: hidden; }
+  .detail.open { visibility: visible; }
+  /* the color block: starts as the card's back and grows to fill the screen (animated in JS) */
+  .detail-bg {
+    position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+    background: var(--c, var(--card-back));
+    transform-origin: 0 0; will-change: transform;
+  }
+  .detail-scroll {
+    position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding: 96px 24px 14vh;
+    opacity: 0; transition: opacity .35s ease;
+  }
+  .detail-inner { max-width: 720px; margin: 0 auto; }
+  .detail-lead { font-size: clamp(1.3rem, 3vw, 1.75rem); font-weight: 600; line-height: 1.45; margin-bottom: 1.4em; }
+  .detail-back {
+    position: absolute; top: 20px; left: 20px; z-index: 1;
+    background: rgba(255, 255, 255, .55); border: 1px solid rgba(43, 40, 36, .35); border-radius: 999px;
+    padding: 6px 20px; opacity: 0; transition: opacity .35s ease, background .2s;
+  }
+  .detail-back:hover { background: rgba(255, 255, 255, .85); }
+  .detail.show-content .detail-scroll, .detail.show-content .detail-back { opacity: 1; }
+  @media (max-width: 640px) {
+    .detail-scroll { padding: 80px 18px 12vh; }
+    .detail-back { top: 14px; left: 14px; }
+  }
+
+  /* ---------- Dark theme for Section 6 → References (class set by JS past Stop E) ---------- */
+  html.theme-dark, html.theme-dark body, html.theme-dark .journey-stage { background: var(--dark-bg); }
+  html.theme-dark .after { color: var(--dark-ink); }
+  .after .eyebrow, .after .signature, .after .pill, .next-arrow {
+    transition-property: color, background-color, border-color, opacity, transform;
+    transition-duration: var(--theme-time), var(--theme-time), var(--theme-time), .3s, .2s;
+  }
+  html.theme-dark .after .eyebrow, html.theme-dark .after .signature { color: var(--dark-muted); }
+  html.theme-dark .after .pill { color: var(--dark-ink); border-color: var(--dark-line); }
+  html.theme-dark .after .pill:hover { background: var(--dark-panel); }
+  html.theme-dark .next-arrow { background: var(--dark-ink); color: var(--dark-bg); }
+  html.theme-dark .sidebox { background: var(--dark-panel); color: var(--dark-ink); box-shadow: -8px 0 30px rgba(0,0,0,.35); }
+  html.theme-dark .sidebox .close { color: var(--dark-muted); }
+  html.theme-dark .backdrop { background: rgba(0,0,0,.35); }
+  /* paper theme for the Author's Note + References */
+  html.theme-paper, html.theme-paper body, html.theme-paper .journey-stage { background: var(--paper-bg); }
+  html.theme-paper .after { color: var(--paper-ink); }
+  html.theme-paper .after .eyebrow, html.theme-paper .after .signature { color: var(--paper-muted); }
+  html.theme-paper .after .pill { color: var(--paper-ink); border-color: var(--paper-line); }
+  html.theme-paper .after .pill:hover { background: var(--paper-panel); }
+  html.theme-paper .next-arrow { background: var(--paper-ink); color: var(--paper-bg); }
+
+  /* ---------- Right-side navigation (Section 6 → References) ---------- */
+  .sec-nav {
+    position: fixed; right: 18px; top: 50%; z-index: 14;
+    display: flex; flex-direction: column; align-items: center;
+    transform: translateY(-50%);
+    opacity: 0; visibility: hidden;
+    transition: opacity .5s ease, visibility 0s linear .5s;
+    --nav-ink: var(--dark-ink); --nav-accent: var(--dark-accent); --nav-panel: var(--dark-panel);
+  }
+  .sec-nav.show { opacity: 1; visibility: visible; transition: opacity .5s ease; }
+  html.theme-paper .sec-nav { --nav-ink: var(--paper-ink); --nav-accent: var(--paper-ink); --nav-panel: var(--paper-panel); }
+  .sec-dot {
+    position: relative; width: 22px; height: 22px; padding: 0; border: none; background: none;
+    display: grid; place-items: center; cursor: pointer;
+  }
+  .sec-dot::before {
+    content: ""; width: 10px; height: 10px; border-radius: 50%;
+    border: 1.5px solid var(--nav-ink); opacity: .55;
+    transition: background-color .3s, opacity .3s, transform .3s, border-color var(--theme-time);
+  }
+  .sec-dot:hover::before, .sec-dot:focus-visible::before { opacity: 1; }
+  .sec-dot.on::before { background: var(--nav-accent); border-color: var(--nav-accent); opacity: 1; transform: scale(1.25); }
+  .sec-dot:focus-visible { outline: 2px solid var(--nav-ink); outline-offset: 1px; border-radius: 50%; }
+  .sec-line { position: relative; width: 2px; height: 30px; }
+  .sec-line::before { content: ""; position: absolute; inset: 0; background: var(--nav-ink); opacity: .22; border-radius: 1px; }
+  .sec-fill {
+    position: absolute; inset: 0; background: var(--nav-accent); border-radius: 1px;
+    transform-origin: top; transform: scaleY(0);
+  }
+  /* title next to a dot (computers: on hover / keyboard focus) */
+  .sec-tip {
+    position: absolute; right: 28px; top: 50%; transform: translateY(-50%);
+    white-space: nowrap; pointer-events: none;
+    font-size: 13px; line-height: 1.3; padding: 4px 11px; border-radius: 999px;
+    background: var(--nav-panel); color: var(--nav-ink); box-shadow: 0 4px 14px rgba(0, 0, 0, .18);
+    opacity: 0; transition: opacity .2s ease;
+  }
+  @media (hover: hover) { .sec-dot:hover .sec-tip { opacity: 1; } }
+  .sec-dot:focus-visible .sec-tip { opacity: 1; }
+  html.lang-out .sec-tip { opacity: 0 !important; }
+  /* phones: smaller and closer to the edge, no titles */
+  @media (max-width: 640px) {
+    .sec-nav { right: 4px; }
+    .sec-dot { width: 16px; height: 16px; }
+    .sec-dot::before { width: 7px; height: 7px; border-width: 1.2px; }
+    .sec-line { height: 20px; width: 1.5px; }
+    .sec-tip { display: none; }
+  }
+
+  /* ---------- Language cross-fade: everything whose words change ---------- */
+  #opening > div, .stop-inner, .after .wrap, .sidebox > *, .detail-inner, .detail-back, .sec-tip {
+    transition-property: opacity, transform;
+    transition-duration: .25s;
+    transition-timing-function: ease;
+  }
+  html.lang-out #opening > div, html.lang-out .stop-inner, html.lang-out .after .wrap,
+  html.lang-out .sidebox > *, html.lang-out .detail-inner, html.lang-out .detail-back {
+    opacity: 0; transform: translateY(-6px);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html.lang-out #opening > div, html.lang-out .stop-inner, html.lang-out .after .wrap,
+    html.lang-out .sidebox > *, html.lang-out .detail-inner, html.lang-out .detail-back { opacity: 1; transform: none; }
+  }
+
+  /* ---------- Language switch (top-right, on every part of the site) ---------- */
+  .lang-toggle {
+    position: fixed; top: calc(14px + env(safe-area-inset-top)); right: 16px; z-index: 45;
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 5px 12px; border-radius: 999px;
+    font-size: 13px; line-height: 1.2; letter-spacing: .03em;
+    background: rgba(248, 244, 236, .72); color: var(--ink); border: 1px solid rgba(43, 40, 36, .18);
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+    opacity: .8;
+    transition: opacity .2s, background-color var(--theme-time) ease, color var(--theme-time) ease, border-color var(--theme-time) ease;
+  }
+  .lang-toggle:hover, .lang-toggle:focus-visible { opacity: 1; }
+  .lang-toggle [data-l] { opacity: .5; }
+  .lang-toggle [data-l].on { opacity: 1; font-weight: 700; }
+  .lang-toggle .sep { opacity: .4; }
+  html.theme-dark .lang-toggle { background: rgba(31, 42, 48, .7); color: var(--dark-ink); border-color: rgba(236, 230, 218, .25); }
+  html.theme-paper .lang-toggle { background: rgba(242, 231, 207, .75); color: var(--paper-ink); border-color: rgba(58, 46, 34, .2); }
+  @media (max-width: 640px) { .lang-toggle { top: calc(10px + env(safe-area-inset-top)); right: 12px; padding: 4px 10px; } }
+
+  /* Chinese: Chinese fonts and a little more line spacing */
+  html[lang="zh"] body {
+    font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei",
+                 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    line-height: 1.9;
+  }
+  html[lang="zh"] h1, html[lang="zh"] h2 { line-height: 1.4; letter-spacing: .02em; }
+  html[lang="zh"] .face.front { line-height: 1.5; }
+  html[lang="zh"] .face.back { line-height: 1.7; }
+  html[lang="zh"] .detail-lead { line-height: 1.7; }
+  html[lang="zh"] .refs p { line-height: 1.7; }       /* References stay English */
+
+  /* ---------- Charts + photo boxes ---------- */
+  :root {
+    --chart-accent: var(--red);              /* chart highlight (card detail view, light areas) */
+    --chart-soft: rgba(43, 40, 36, .12);     /* chart background shapes / map land */
+    --chart-muted: rgba(43, 40, 36, .45);    /* secondary bars and lines */
+  }
+  html.theme-dark .after {
+    --chart-accent: var(--dark-accent);
+    --chart-soft: rgba(236, 230, 218, .14);
+    --chart-muted: rgba(236, 230, 218, .5);
+  }
+  .chart-fig { margin: 30px auto 26px; max-width: 520px; }
+  .chart[data-chart="s6"] .chart-fig { max-width: 680px; }
+  .chart-fig svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .chart-fig text { fill: currentColor; font-family: inherit; }
+  .chart-fig .f-accent { fill: var(--chart-accent); }
+  .chart-fig .f-soft { fill: var(--chart-soft); }
+  .chart-fig .f-muted { fill: var(--chart-muted); }
+  .chart-fig .f-ink { fill: currentColor; }
+  .chart-fig .s-accent { stroke: var(--chart-accent); }
+  .chart-fig .s-soft { stroke: var(--chart-soft); }
+  .chart-fig .s-muted { stroke: var(--chart-muted); }
+  .chart-fig .s-ink { stroke: currentColor; }
+  .chart-fig .plants { color: var(--chart-accent); }   /* the 189 power-plant icons */
+  .chart-fig * { transition: fill var(--theme-time) ease, stroke var(--theme-time) ease; }
+  .chart-source { font-size: 12.5px; opacity: .72; margin-top: 8px; }
+  .chart-legend { font-size: 13px; opacity: .85; margin: 10px 0 0; }
+  .chart-legend .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .chart-legend .dot-ink { background: currentColor; }
+  .chart-legend .dot-accent { background: var(--chart-accent); margin-left: 4px; }
+  @media (max-width: 640px) { .map-labels { display: none; } }   /* phone: the legend below names the places */
+  /* photos: never stretched; tall (portrait) photos are limited by height and centered */
+  .photo { margin: 26px 0 30px; }
+  .photo img {
+    display: block; margin: 0 auto; border-radius: 12px;
+    width: auto; height: auto; max-width: 100%; max-height: min(68vh, 560px);
+    box-shadow: 0 10px 28px rgba(40, 30, 20, .16);
+    filter: saturate(.88);                       /* a little softer, so photos sit with the page colors */
+  }
+  .photo-credit { font-size: 12.5px; opacity: .72; margin-top: 8px; text-align: center; }
+  html.theme-dark .after .photo img { box-shadow: 0 12px 32px rgba(0, 0, 0, .45); filter: saturate(.8) brightness(.92); }
+  /* Section 8: the photo sits beside the Malaysia paragraph on wider screens */
+  @media (min-width: 720px) {
+    .photo-side { float: right; width: 44%; margin: 6px 0 14px 28px; }
+    .photo-side .photo { margin: 0; }
+    .photo-side + p + .chart { clear: both; }
+  }
+  /* Image Credits at the end of References */
+  .credits-title { font-size: 1.15rem; margin: 48px 0 14px; }
+  .refs a { color: inherit; text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
+  .refs a:hover { opacity: .75; }
+  .photo-empty {
+    aspect-ratio: 16 / 9; display: grid; place-items: center;
+    background: rgba(43, 40, 36, .12); border: 1px dashed rgba(43, 40, 36, .3);
+    color: rgba(43, 40, 36, .55); font-size: 15px; letter-spacing: .08em; text-transform: uppercase;
+  }
+
+  /* ---------- Reduced motion: show everything, no animation ---------- */
+  @media (prefers-reduced-motion: reduce) {
+    .reveal, .in .reveal, .stop .reveal { opacity: 1; transform: none !important; transition: none; }
+    .card.peek .card-inner { animation: none; }
+    .card:hover { transform: none !important; }
+    .card-inner, .stop-dot, .mark image, .sidebox, .backdrop,
+    .detail, .detail-scroll, .detail-back, .journey-stage, .after,
+    html, body, .eyebrow, .signature, .pill, .next-arrow { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ===================== STAGE: Start screen + Journey =====================
+     A fixed, full-screen stage. While you are here the page itself does not
+     scroll; JavaScript moves the map (#world) so the red dot stays in the
+     middle of the screen (see "JOURNEY STAGE"). -->
+<div class="journey-stage" id="stage">
+  <div class="world" id="world">
+
+
+<!-- ===================== JOURNEY ===================== -->
+<!-- The dashed route, stop markers and red traveler are drawn into #routeSvg.
+     One <section class="stop"> per stop is added by JavaScript (buildJourney). -->
+<main class="journey" id="journey">
+  <svg id="routeSvg" aria-hidden="true"></svg>
+</main>
+  </div>
+<!-- ===================== OPENING ===================== -->
+<header id="opening">
+  <div>
+    <h1 data-i18n="opening.title">Where Does Our Plastic Go?</h1>
+    <p class="subtitle" data-i18n="opening.subtitle">Have you ever thought about where your plastic goes after you throw it away?</p>
+    <button class="btn" id="startBtn" data-i18n="opening.button">Start</button>
+  </div>
+</header>
+</div>
+
+<!-- ===================== AFTER THE JOURNEY: normal scrolling ===================== -->
+<div class="after" id="after">
+
+<!-- ===================== SECTION 6 ===================== -->
+<section class="chapter" id="s6">
+  <div class="wrap">
+    <p class="eyebrow reveal" data-ui="zoomOut">Zoom Out</p>
+    <h2 class="reveal" data-i18n="s6.title">Section 6: Why Them?</h2>
+    <p class="reveal" data-i18n="s6.p0">Many people in rich countries care about the environment. But they do not want to ruin their own land, so they send their waste to other countries and even make money from it. This is like colonialism. Colonial powers also damaged other people's land, kept the good things for themselves, and did not care about the people there. Indonesia was a Dutch colony, and some scholars call this pattern "waste colonialism" (Liboiron).</p>
+    <div class="chart reveal" data-chart="s6"></div>
+    <p class="reveal" data-i18n="s6.p1">Most countries that export waste are rich countries in the Global North. Many of them are white-majority countries, and much of their wealth came from colonialism and war. Being poor is not natural. It was made by history. When people see poorer countries burn plastic, they say, "Just stop burning it," or "Just stop littering." But they do not know where their own trash went after they threw it into the bin. This kind of thinking flattens other people's lives. It ignores why they have no choice.</p>
+    <p class="reveal" data-i18n="s6.p2">This is also connected to neoliberalism. In class, we learned that neoliberal thinking puts the blame on individuals instead of systems. We are told to recycle better. Villagers are told to stop burning. But the paper mills, the plastic companies, and the exporting countries are rarely asked to change. When we only look at individual choices, it becomes easy to blame the poorest people for their own problems. In the end, the people most affected by this crisis are the people who contributed the least to it.</p>
+    <p class="reveal" data-i18n="s6.p3">I once saw a comment online that said: "When it comes to luxury and wealth, I'm left out. But when it comes to pollution, I get all the blame." I think this sums up the problem.</p>
+    <p class="reveal"><button class="pill" id="chinaBtn" aria-controls="sidebox" aria-expanded="false" data-i18n="side.title">China's Story</button></p>
+  </div>
+</section>
+
+
+
+<!-- ===================== SECTION 7 ===================== -->
+<section class="chapter" id="s7">
+  <div class="wrap">
+    <p class="eyebrow reveal" data-ui="zoomOut">Zoom Out</p>
+    <h2 class="reveal" data-i18n="s7.title">Section 7: Plastic and Climate Change</h2>
+    <p class="reveal" data-i18n="s7.p0">Plastic is not only a pollution problem. It is also a climate problem. Plastic is made from oil. When it is burned, it releases greenhouse gases into the air. In 2019 alone, making and burning plastic released more than 850 million tons of greenhouse gases. That is like the pollution from 189 coal power plants (CIEL). Rich countries call recycling a green solution. But much of their "recycling" just moves the pollution somewhere else. The plastic does not disappear. It only becomes someone else's problem.</p>
+    <div class="chart reveal" data-chart="s7"></div>
+    <p class="reveal" data-i18n="s7.p1">People often say "humans" caused climate change. But this hides who really made the waste and who pays for it. The people burning plastic in Tropodo did not make this plastic. They only live with what is left.</p>
+    <div class="reveal" data-photo="s7" data-alt-key="altS7"></div>
+  </div>
+</section>
+
+<!-- ===================== SECTION 8 ===================== -->
+<section class="chapter" id="s8">
+  <div class="wrap">
+    <p class="eyebrow reveal" data-ui="zoomOut">Zoom Out</p>
+    <h2 class="reveal" data-i18n="s8.title">Section 8: Not Solved Yet</h2>
+    <p class="reveal" data-i18n="s8.p0">Today, the problem is still not solved. In 2025, Indonesia banned plastic waste imports, but plastic still comes in mixed with waste paper (Neilson).</p>
+    <p class="reveal" data-i18n="s8.p1">So what can be done? Asking rich countries to give back their wealth will not work. No one will listen. Many campaigns tell ordinary people to use less plastic, while companies keep making single-use packaging. But many people in poor countries are struggling just to eat. It is not that they do not care about the environment. They care, but they have no choice. In Tropodo, many residents hate the smoke, but they cannot stop it. One tofu factory owner said he worries about health, but going back to wood would cost six times more. He asked the government to help factories pay for cleaner fuel (Neilson). Helping poor communities have real choices may do more than telling them to stop.</p>
+    <div class="reveal photo-side" data-photo="s8" data-alt-key="altS8"></div>
+    <p class="reveal" data-i18n="s8.p2">History also shows that change often comes when the weaker side becomes strong enough to say no. China said no in 2018. Malaysia sent 150 containers of plastic waste back to 13 mostly rich countries (PBS NewsHour). In 2019, 187 countries agreed to new rules under the Basel Convention. Now, mixed plastic waste cannot be sent to poorer countries without their permission. The US has not joined (Basel Convention). Indonesia now has its own ban, and local groups like Ecoton test local tofu to collect evidence (Neilson). Change will not come from the kindness of rich countries. It will come when poorer countries and communities gain the power to refuse.</p>
+    <div class="chart reveal" data-chart="s8"></div>
+    <p class="reveal" data-i18n="s8.p3">These actions show agency. In anthropology, agency means people can still act and change their situation, even when their choices are limited. The tofu factory owner asking for help with clean fuel, Ecoton testing local food, and Malaysia sending waste back are all forms of agency. The people in East Java are not only victims. They are already working hard to change their situation.</p>
+  </div>
+</section>
+
+<!-- ===================== AUTHOR'S NOTE ===================== -->
+<section class="chapter" id="note">
+  <div class="wrap">
+    <h2 class="reveal" data-i18n="note.title">Author's Note: Why I Made This</h2>
+    <p class="reveal" data-i18n="note.p0">When I was in Daocheng Yading, a nature reserve in Sichuan, China, I picked up plastic trash on the grassland. I knew it might not change anything. I did it for my conscience, so I could feel a little better. But when I carried the bags down the mountain, the trash cans there were already overflowing. No one was taking care of them. I left my bags next to the cans. At that moment, I felt it was no different from never picking them up at all.</p>
+    <p class="reveal" data-i18n="note.p1">That moment stayed with me. Where does our trash really go? This website is my answer.</p>
+    <p class="reveal" data-i18n="note.p2">I am not outside this system. I am Chinese, and I study abroad. I use products from all over the world. I know these facts, but I still enjoy the comfort this system gives me. So I do not want to tell anyone what they should do. That would only flatten other people's lives.</p>
+    <p class="reveal" data-i18n="note.p3">When I started this project, I thought the weak would always be bullied. Resources are limited, so someone always has to lose. I still think rich countries will not give up their comfort on their own. But I learned that being weak is not natural. It was made by history. And change does happen when the weaker side becomes strong enough to say no.</p>
+    <p id="optional-quote" class="reveal" data-i18n="note.p4">There is a quote by Romain Rolland that I like: "There is only one heroism in the world: to see the world as it is, and to love it." I cannot fix this problem. But I can see it clearly, and still choose to do the small things my conscience asks of me.</p>
+    <p class="signature reveal" data-i18n="note.sig">— Hongyi (Holly) Mao, ANTH 105</p>
+  </div>
+</section>
+
+<!-- ===================== REFERENCES ===================== -->
+<section class="chapter" id="refs">
+  <div class="wrap refs">
+    <h2 class="reveal" data-ui="references">References</h2>
+    <p class="reveal">Agard-Jones, V. (2013). Bodies in the system. <em>Small Axe, 17</em>(3), 182–192.</p>
+    <p class="reveal">Basel Convention. (n.d.). Questions and answers related to the Basel Convention plastic waste amendments. https://www.basel.int</p>
+    <p class="reveal">Brooks, A. L., Wang, S., &amp; Jambeck, J. R. (2018). The Chinese import ban and its impact on global plastic waste trade. <em>Science Advances, 4</em>(6), eaat0131.</p>
+    <p class="reveal">CIEL. (2019). <em>Plastic &amp; climate: The hidden costs of a plastic planet.</em> Center for International Environmental Law.</p>
+    <p class="reveal">GAIA. (2019). <em>Discarded: Communities on the frontlines of the global plastic crisis.</em></p>
+    <p class="reveal">Geyer, R., Jambeck, J. R., &amp; Law, K. L. (2017). Production, use, and fate of all plastics ever made. <em>Science Advances, 3</em>(7), e1700782.</p>
+    <p class="reveal">IPEN. (2019). <em>Plastic waste poisons Indonesia's food chain.</em></p>
+    <p class="reveal">Kahfi, K. (2019, November 16). Imported plastic saves tofu makers – but poisons their villages. <em>The Jakarta Post.</em></p>
+    <p class="reveal">Liboiron, M. (2021). <em>Pollution is colonialism.</em> Duke University Press.</p>
+    <p class="reveal">Nading, A. M. (2025). <em>The kidney and the cane: Planetary health and plantation labor in Nicaragua.</em> Duke University Press.</p>
+    <p class="reveal">Neilson, M. (2025, May 10). Toxic tofu? How plastic waste from the west fuels food factories in Indonesia. <em>The Guardian.</em> https://www.theguardian.com/global-development/2025/may/10/tofu-plastic-indonesia</p>
+    <p class="reveal">Paddock, R. C. (2019, November 14). To make this tofu, start by burning toxic plastic. <em>The New York Times.</em></p>
+    <p class="reveal">Paddock, R. C. (2019, December 19). Indonesia lets plastic burning continue despite warning on toxins. <em>The New York Times.</em></p>
+    <p class="reveal">PBS NewsHour. (2020, January 20). Malaysia returns trash, says it won't be the world's waste bin. Associated Press.</p>
+    <p class="reveal">Resnick, E. (2021). The limits of resilience: Managing waste in the racialized Anthropocene. <em>American Anthropologist, 123</em>(2), 222–236.</p>
+    <p class="reveal">Riyanto, G. P. (2019). Walhi laments govt's response to dioxin-contaminated tofu, eggs. <em>Tempo.</em></p>
+    <h3 class="reveal credits-title" data-ui="imageCredits">Image Credits</h3>
+    <p class="reveal">Overflowing trash bin. Photo by the blowup, Unsplash. <a href="https://unsplash.com/photos/overflowing-trash-bin-with-coffee-cups-t06aN6vewaQ" target="_blank" rel="noopener">https://unsplash.com/photos/overflowing-trash-bin-with-coffee-cups-t06aN6vewaQ</a></p>
+    <p class="reveal">Container ship at sea. Photo by Kinsey Wang, Unsplash. <a href="https://unsplash.com/photos/a-large-cargo-ship-in-the-middle-of-the-ocean-bOGNLYidRXY" target="_blank" rel="noopener">https://unsplash.com/photos/a-large-cargo-ship-in-the-middle-of-the-ocean-bOGNLYidRXY</a></p>
+    <p class="reveal">A waste picker burns imported plastic in Bangun, East Java, Indonesia. Photo courtesy of Fully Handoko/Ecoton, from GAIA (2019), Discarded: Communities on the Frontlines of the Global Plastic Crisis, p. 5. CC BY-NC-ND 4.0. <a href="https://www.no-burn.org/resources/discarded-communities-on-the-frontlines-of-the-global-plastic-crisis/" target="_blank" rel="noopener">https://www.no-burn.org/resources/discarded-communities-on-the-frontlines-of-the-global-plastic-crisis/</a></p>
+    <p class="reveal">Fried tofu (tahu goreng). Photo by Sakurai Midori, Wikimedia Commons. CC BY 3.0. <a href="https://commons.wikimedia.org/wiki/File:Tahu_digoreng.JPG" target="_blank" rel="noopener">https://commons.wikimedia.org/wiki/File:Tahu_digoreng.JPG</a></p>
+    <p class="reveal">Eggs. Photo by Raiyan Zakaria, Unsplash. <a href="https://unsplash.com/photos/a-pile-of-eggs-sitting-next-to-each-other-jDkrpWtSkb4" target="_blank" rel="noopener">https://unsplash.com/photos/a-pile-of-eggs-sitting-next-to-each-other-jDkrpWtSkb4</a></p>
+    <p class="reveal">Factory chimney smoke. Photo by Alexey, Unsplash. <a href="https://unsplash.com/photos/smoke-billowing-from-a-factory-chimney-against-a-clear-sky-S5EZvXpcRk0" target="_blank" rel="noopener">https://unsplash.com/photos/smoke-billowing-from-a-factory-chimney-against-a-clear-sky-S5EZvXpcRk0</a></p>
+    <p class="reveal">Imported plastic in a closed illegal recycling factory, Kuala Langat, Malaysia. Photo courtesy of Adam Dean, from GAIA (2019), Discarded: Communities on the Frontlines of the Global Plastic Crisis. CC BY-NC-ND 4.0. <a href="https://www.no-burn.org/resources/discarded-communities-on-the-frontlines-of-the-global-plastic-crisis/" target="_blank" rel="noopener">https://www.no-burn.org/resources/discarded-communities-on-the-frontlines-of-the-global-plastic-crisis/</a></p>
+    <!-- button (not part of content.md): go back to the Start screen -->
+    <div class="to-top reveal"><button class="pill" id="toTopBtn" data-ui="backToTop">↑ Back to top</button></div>
+  </div>
+</section>
+
+</div><!-- /after -->
+
+<!-- Side box for Section 6 -->
+<div class="backdrop" id="backdrop"></div>
+<aside class="sidebox" id="sidebox" aria-hidden="true">
+  <button class="close" id="closeSide" aria-label="Close" data-ui-aria="close">×</button>
+  <h3 data-i18n="side.title">China's Story</h3>
+  <p data-i18n="side.text">China followed a similar path. To grow, China kept costs low with cheap labor. Most products in the world are made in China, but workers' pay is low. China also gave up its own environment. The pollution from making these products stayed in China.</p>
+</aside>
+
+<!-- ===================== STOP DETAIL VIEW (filled by JavaScript) ===================== -->
+<div class="detail" id="detail" role="dialog" aria-modal="true" aria-labelledby="detailTitle" aria-hidden="true">
+  <div class="detail-bg" id="detailBg"></div>
+  <button class="detail-back" id="detailBack" data-ui="back">Back</button>
+  <div class="detail-scroll" id="detailScroll">
+    <div class="detail-inner">
+      <h2 id="detailTitle"></h2>
+      <p class="detail-lead" id="detailLead"></p>
+      <div id="detailText"></div>
+    </div>
+  </div>
+</div>
+
+<!-- language switch (top-right) -->
+<button class="lang-toggle" id="langToggle" type="button" aria-label="切换到中文"><span data-l="en" class="on">EN</span><span class="sep">/</span><span data-l="zh">中</span></button>
+
+<button class="next-arrow" id="nextArrow" aria-label="Go to the next part" data-ui-aria="nextPart">↓</button>
+<button class="next-arrow prev-arrow" id="prevArrow" aria-label="Go back to the previous part" data-ui-aria="prevPart">↑</button>
+
+<!-- right-side navigation for Section 6 → References (built by JS: buildSecNav) -->
+<nav class="sec-nav" id="secNav" aria-label="Sections" data-ui-aria="secNav"></nav>
+
+<script>
+/* =====================================================================
+   ART: CHANGE IMAGES HERE
+   ---------------------------------------------------------------------
+   Right now every value is "" (empty), so simple shapes are drawn:
+   gray circles for the stops and a red circle for the traveler.
+
+   To use your own art, put the image file next to index.html
+   (for example in a folder called "images") and type its path
+   between the quotes. Example:   traveler: "images/bottle.png",
+   Leave a value as "" to keep the placeholder shape for that one.
+   ===================================================================== */
+const ART = {
+  traveler: "",   // the plastic bottle that moves along the route
+  origin:   "",   // Origin: Throwing it away
+  A:        "",   // Stop A: The Recycling Bin
+  B:        "",   // Stop B: The Ship
+  C:        "",   // Stop C: East Java
+  D:        "",   // Stop D: The Tofu Factory
+  E:        ""    // Stop E: The Body
+};
+// Size of the images on the route, in pixels (phones use 75% of this).
+const ART_SIZE = { stop: 70, traveler: 48 };
+
+
+/* =====================================================================
+   PHOTOS —— 照片（Stop A 到 E 的展开界面，以及 Section 7、Section 8）
+   ---------------------------------------------------------------------
+   src    = 照片的路径（照片放在 index.html 旁边的 images 文件夹里）
+   credit = 照片下面的小字来源（名字保持英文；前面的 "Photo:" / "图片：" 会自动加上）
+   src 留空 ""，就会显示灰色的 "Photo" 占位框。
+   完整的来源和链接写在 References 最后的 "Image Credits" 里。
+   ===================================================================== */
+const PHOTOS = {
+  A:  { src: "images/stopA.jpg",    credit: "the blowup, Unsplash" },                                   // Stop A
+  B:  { src: "images/stopB.jpg",    credit: "Kinsey Wang, Unsplash" },                                   // Stop B
+  C:  { src: "images/stopC.jpg",    credit: "Fully Handoko/Ecoton, GAIA 2019" },            // Stop C（竖图）
+  D:  { src: "images/stopD.jpg",    credit: "Sakurai Midori, Wikimedia Commons (CC BY 3.0)" }, // Stop D
+  E:  { src: "images/stopE.jpg",    credit: "Raiyan Zakaria, Unsplash" },                                   // Stop E（竖图）
+  s7: { src: "images/section7.jpg", credit: "Alexey, Unsplash" },                           // Section 7
+  s8: { src: "images/section8.jpg", credit: "Adam Dean, GAIA 2019" }                        // Section 8（马来西亚那一段旁边）
+};
+
+
+/* =====================================================================
+   UI TEXT —— 所有不在 content.md / content-zh.md 里、但会显示在页面上的文字
+   （站点名称、标签、按钮、提示、数据图、地图、来源标注、aria-label 等）
+   en = 英文，zh = 中文。改这里就能改网页上的对应文字。
+   ===================================================================== */
+const UI = {
+  en: {
+    // title prefixes ("Stop A: …")
+    prefix: { "Origin": "Origin", "Stop A": "Stop A", "Stop B": "Stop B", "Stop C": "Stop C", "Stop D": "Stop D", "Stop E": "Stop E",
+              "Section 6": "Section 6", "Section 7": "Section 7", "Section 8": "Section 8", "Author's Note": "Author's Note" },
+    titleSep: ": ",
+    zoomOut: "Zoom Out",
+    references: "References",
+    imageCredits: "Image Credits",
+    back: "Back",
+    flip: "Flip ↻",
+    close: "Close",
+    backToTop: "↑ Back to top",
+    nextPart: "Go to the next part",
+    prevPart: "Go back to the previous part",
+    photo: "Photo: ",
+    photoBox: "Photo",
+    source: "Source: ",
+    sources: "Sources: ",
+    altS7: "Factory chimney smoke",
+    altS8: "Imported plastic in a closed illegal recycling factory, Kuala Langat, Malaysia",
+    // Stop A chart
+    aTitle: "Only 9% of all plastic ever made has been recycled",
+    aRecycled: "Recycled", aNot: "Not recycled",
+    // Stop B chart
+    bRich: "Rich countries", bRichSub: "Europe, Asia, the Americas · more than 85% of exports",
+    bBefore: "before 2018", bChina: "China", bChina1: "about 45% of the world's", bChina2: "plastic waste (since 1992)",
+    bSword: "✕ 2018: National Sword", bAfter: "after 2018",
+    bSea: "Southeast Asia & Indonesia", bSeaSub: "Indonesia, 2024: about 260,000 tons",
+    bAria: "Plastic waste flow: rich countries to China before 2018, to Southeast Asia and Indonesia after 2018",
+    // Stop D chart
+    dTitle: "Price of one truckload of fuel (USD)", dPlastic: "Plastic", dWood: "Wood",
+    // Stop E chart
+    eTitle: "Dioxin in eggs: 70 times the European safe limit",
+    eLimit: ["European", "safe limit"], eEggs: "Eggs near the tofu factories",
+    // Section 6 map
+    countries: { Australia: "Australia", "New Zealand": "New Zealand", Japan: "Japan", France: "France", US: "the US", UK: "the UK" },
+    indonesia: "Indonesia",
+    mapLegend: "Australia, New Zealand, Japan, France, the US, the UK",
+    mapAria: "Map: Australia, New Zealand, Japan, France, the US and the UK send plastic waste to Indonesia",
+    // Section 7
+    s7l1: "More than 850 million tons", s7l2: "of greenhouse gases from making and burning plastic, 2019",
+    s7l3a: "≈ the pollution from ", s7l3b: "189 coal power plants",
+    s7Aria: "In 2019, more than 850 million tons of greenhouse gases, like the pollution from 189 coal power plants",
+    // Section 8 timeline
+    timeline: [
+      ["2018", "China's National Sword policy:", "stops accepting most foreign plastic waste"],
+      ["2019", "187 countries agree to new rules", "under the Basel Convention"],
+      ["2020", "Malaysia sends 150 containers back", "to 13 mostly rich countries"],
+      ["2025", "Indonesia bans", "plastic waste imports"]
+    ],
+    timelineAria: "Timeline 2018 to 2025",
+    secNav: "Sections"
+  },
+  zh: {
+    prefix: { "Origin": "起点", "Stop A": "第一站", "Stop B": "第二站", "Stop C": "第三站", "Stop D": "第四站", "Stop E": "第五站",
+              "Section 6": "第六部分", "Section 7": "第七部分", "Section 8": "第八部分", "Author's Note": "作者手记" },
+    titleSep: "：",
+    zoomOut: "拉远视角",
+    references: "参考文献",
+    imageCredits: "图片来源",
+    back: "返回",
+    flip: "翻转 ↻",
+    close: "关闭",
+    backToTop: "↑ 回到顶部",
+    nextPart: "前往下一部分",
+    prevPart: "返回上一部分",
+    photo: "图片：",
+    photoBox: "照片",
+    source: "来源：",
+    sources: "来源：",
+    altS7: "工厂烟囱冒出的烟",
+    altS8: "马来西亚 Kuala Langat 一家被关闭的非法回收厂里的进口塑料",
+    aTitle: "只有 9% 的塑料被回收过",
+    aRecycled: "已回收", aNot: "未回收",
+    bRich: "富裕国家", bRichSub: "欧洲、亚洲、美洲 · 占全球出口的 85% 以上",
+    bBefore: "2018 年前", bChina: "中国", bChina1: "1992 年起进口了全球", bChina2: "约 45% 的塑料垃圾",
+    bSword: "✕ 2018：国门利剑", bAfter: "2018 年后",
+    bSea: "东南亚和印尼", bSeaSub: "印尼，2024 年：约 26 万吨",
+    bAria: "塑料垃圾流向：2018 年前从富裕国家流向中国，2018 年后流向东南亚和印尼",
+    dTitle: "一卡车燃料的价格（美元）", dPlastic: "塑料", dWood: "木头",
+    eTitle: "鸡蛋中的二噁英：欧洲安全标准的 70 倍",
+    eLimit: ["欧洲", "安全标准"], eEggs: "豆腐厂附近的鸡蛋",
+    countries: { Australia: "澳大利亚", "New Zealand": "新西兰", Japan: "日本", France: "法国", US: "美国", UK: "英国" },
+    indonesia: "印尼",
+    mapLegend: "澳大利亚、新西兰、日本、法国、美国、英国",
+    mapAria: "地图：澳大利亚、新西兰、日本、法国、美国和英国把塑料垃圾运往印尼",
+    s7l1: "8.5 亿吨温室气体", s7l2: "2019 年塑料生产和焚烧的排放",
+    s7l3a: "≈ ", s7l3b: "189 座燃煤电厂",
+    s7Aria: "2019 年塑料排放 8.5 亿吨温室气体，约等于 189 座燃煤电厂",
+    timeline: [
+      ["2018", "中国实施\"国门利剑\"政策", ""],
+      ["2019", "《巴塞尔公约》修订", ""],
+      ["2020", "马来西亚退回 150 个集装箱", ""],
+      ["2025", "印尼禁止进口塑料垃圾", ""]
+    ],
+    timelineAria: "时间线：2018 至 2025 年",
+    secNav: "章节导航"
+  }
+};
+let lang = "en";                       // current language ("en" | "zh")
+const t = (key) => UI[lang][key];
+const esc = (str) => String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+/* "Stop A: The Recycling Bin" → "第一站：回收桶" in Chinese (the part after the colon comes from the content files) */
+function localTitle(title) {
+  const m = /^(Origin|Stop [A-E]|Section \d|Author's Note): (.*)$/.exec(title || "");
+  if (!m) return title;
+  return t("prefix")[m[1]] + t("titleSep") + m[2];
+}
+
+
+/* =====================================================================
+   CHARTS —— simple data charts, drawn as plain SVG (no chart library).
+   Every number comes from content.md. Colors come from the CSS
+   variables --chart-accent / --chart-soft / --chart-muted, which follow
+   the color zone the chart sits in. Words come from UI (above).
+   ===================================================================== */
+function chartBox(svg, source, extra = "") {
+  return `<figure class="chart-fig">${svg}${extra}<figcaption class="chart-source">${esc(source)}</figcaption></figure>`;
+}
+const CHARTS = {
+  /* Stop A: only 9% of all plastic ever made has been recycled */
+  A() {
+    const r = 64, c = 2 * Math.PI * r, part = c * 0.09;
+    return chartBox(`
+<svg viewBox="0 0 420 230" role="img" aria-label="${esc(t("aTitle"))}">
+  <text x="10" y="24" font-size="16" font-weight="700">${esc(t("aTitle"))}</text>
+  <circle cx="100" cy="135" r="${r}" fill="none" class="s-soft" stroke-width="28"/>
+  <circle cx="100" cy="135" r="${r}" fill="none" class="s-accent" stroke-width="28"
+          stroke-dasharray="${part} ${c - part}" transform="rotate(-90 100 135)"/>
+  <text x="100" y="146" text-anchor="middle" font-size="30" font-weight="700">9%</text>
+  <rect x="210" y="108" width="16" height="16" rx="3" class="f-accent"/>
+  <text x="236" y="121" font-size="16">${esc(t("aRecycled"))}</text>
+  <rect x="210" y="142" width="16" height="16" rx="3" class="f-soft"/>
+  <text x="236" y="155" font-size="16">${esc(t("aNot"))}</text>
+</svg>`, t("source") + "Geyer et al.");
+  },
+
+  /* Stop B: where the plastic waste went, before and after 2018 */
+  B() {
+    return chartBox(`
+<svg viewBox="0 0 420 340" role="img" aria-label="${esc(t("bAria"))}">
+  <defs>
+    <marker id="arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" class="f-ink"/>
+    </marker>
+    <marker id="arr-b2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" class="f-accent"/>
+    </marker>
+  </defs>
+  <rect x="10" y="8" width="400" height="64" rx="10" class="f-soft"/>
+  <text x="26" y="34" font-size="17" font-weight="700">${esc(t("bRich"))}</text>
+  <text x="26" y="56" font-size="13">${esc(t("bRichSub"))}</text>
+
+  <line x1="80" y1="72" x2="80" y2="124" class="s-ink" stroke-width="2.5" marker-end="url(#arr-b)"/>
+  <text x="90" y="104" font-size="13" class="f-muted">${esc(t("bBefore"))}</text>
+
+  <rect x="10" y="128" width="250" height="76" rx="10" class="f-soft"/>
+  <text x="26" y="154" font-size="17" font-weight="700">${esc(t("bChina"))}</text>
+  <text x="26" y="174" font-size="13">${esc(t("bChina1"))}</text>
+  <text x="26" y="192" font-size="13">${esc(t("bChina2"))}</text>
+  <text x="26" y="226" font-size="13" font-weight="700" class="f-accent">${esc(t("bSword"))}</text>
+
+  <path d="M 340 72 C 395 150, 395 190, 340 252" fill="none" class="s-accent" stroke-width="2.5"
+        stroke-dasharray="7 6" marker-end="url(#arr-b2)"/>
+  <text x="282" y="166" font-size="13" class="f-accent">${esc(t("bAfter"))}</text>
+
+  <rect x="10" y="256" width="400" height="72" rx="10" class="f-soft"/>
+  <text x="26" y="284" font-size="17" font-weight="700">${esc(t("bSea"))}</text>
+  <text x="26" y="308" font-size="13">${esc(t("bSeaSub"))}</text>
+</svg>`, t("sources") + "Brooks et al.; Neilson");
+  },
+
+  /* Stop D: a truckload of plastic $13 vs the same amount of wood $130 */
+  D() {
+    const full = 260, plastic = full * 13 / 130;
+    return chartBox(`
+<svg viewBox="0 0 420 200" role="img" aria-label="${esc(t("dTitle"))}: ${esc(t("dPlastic"))} $13, ${esc(t("dWood"))} $130">
+  <text x="10" y="24" font-size="16" font-weight="700">${esc(t("dTitle"))}</text>
+  <text x="10" y="62" font-size="15">${esc(t("dPlastic"))}</text>
+  <rect x="10" y="72" width="${plastic}" height="34" rx="5" class="f-accent"/>
+  <text x="${18 + plastic}" y="96" font-size="20" font-weight="700">$13</text>
+  <text x="10" y="142" font-size="15">${esc(t("dWood"))}</text>
+  <rect x="10" y="152" width="${full}" height="34" rx="5" class="f-muted"/>
+  <text x="${18 + full}" y="176" font-size="20" font-weight="700">$130</text>
+</svg>`, t("source") + "Neilson");
+  },
+
+  /* Stop E: dioxin in eggs 70 times the European safe limit */
+  E() {
+    let grid = "";
+    for (let k = 0; k < 70; k++) {
+      const col = k % 10, row = Math.floor(k / 10);
+      grid += `<rect x="${170 + col * 22}" y="${50 + row * 22}" width="18" height="18" rx="3" class="f-accent"/>`;
+    }
+    const limit = t("eLimit");
+    return chartBox(`
+<svg viewBox="0 0 420 270" role="img" aria-label="${esc(t("eTitle"))}">
+  <text x="10" y="24" font-size="16" font-weight="700">${esc(t("eTitle"))}</text>
+  <rect x="56" y="50" width="18" height="18" rx="3" fill="none" class="s-ink" stroke-width="2"/>
+  <text x="65" y="92" font-size="13" text-anchor="middle">${esc(limit[0])}</text>
+  <text x="65" y="111" font-size="13" text-anchor="middle">${esc(limit[1])}</text>
+  <text x="65" y="138" font-size="18" font-weight="700" text-anchor="middle">1×</text>
+  ${grid}
+  <text x="170" y="226" font-size="13">${esc(t("eEggs"))}</text>
+  <text x="170" y="254" font-size="22" font-weight="700">70×</text>
+</svg>`, t("source") + "IPEN");
+  },
+
+  /* Section 6: where Indonesia's imported plastic waste comes from */
+  s6() {
+    // a very simple world map: rough outlines in longitude / latitude
+    const LAND = [
+      [[-168,66],[-140,70],[-95,72],[-80,63],[-60,55],[-52,47],[-70,42],[-76,35],[-81,25],[-97,27],[-97,20],[-87,15],[-83,9],[-78,8],[-92,15],[-105,20],[-117,32],[-124,40],[-124,48],[-135,58],[-150,60],[-165,60]],
+      [[-73,78],[-45,82],[-20,80],[-22,70],[-43,60],[-53,66],[-60,75]],
+      [[-80,8],[-62,10],[-50,0],[-35,-6],[-39,-15],[-48,-28],[-58,-38],[-65,-55],[-72,-50],[-71,-30],[-76,-15],[-81,-5]],
+      [[-10,36],[-9,43],[-2,44],[-5,48],[3,51],[8,54],[5,60],[10,63],[20,70],[30,71],[45,68],[60,70],[80,73],[105,77],[140,72],[180,68],[170,60],[160,58],[142,52],[140,45],[128,40],[122,30],[120,22],[108,20],[106,10],[100,13],[100,3],[95,15],[90,22],[80,15],[77,8],[72,20],[66,25],[57,25],[50,30],[44,13],[34,28],[35,36],[28,36],[26,40],[18,40],[12,44],[15,38],[8,44],[3,43],[-5,36]],
+      [[-17,21],[-10,30],[-6,36],[10,37],[20,32],[32,31],[35,28],[43,12],[51,12],[40,-10],[40,-15],[35,-25],[28,-34],[18,-34],[12,-17],[13,-5],[9,4],[-8,4],[-17,14]],
+      [[44,-13],[50,-15],[49,-25],[44,-24]],
+      [[114,-22],[129,-15],[136,-12],[142,-11],[146,-19],[153,-26],[150,-37],[140,-38],[130,-32],[115,-34]],
+      [[172,-34],[178,-38],[176,-41],[174,-41]], [[172,-41],[174,-42],[170,-46],[167,-46]],
+      [[130,31],[135,34],[140,35],[142,40],[141,45],[140,41],[136,37],[131,34]],
+      [[-5,50],[1,51],[0,53],[-2,56],[-5,58],[-6,56],[-3,54],[-4,52]],
+      [[95,5],[104,-2],[106,-6],[101,-3],[97,2]],
+      [[109,2],[117,7],[119,1],[116,-4],[110,-3]],
+      [[105,-6],[114,-7],[114,-8.5],[106,-7]],
+      [[131,-1],[141,-3],[150,-10],[141,-9],[137,-5]]
+    ];
+    const X = lon => (lon + 170) * 2, Y = lat => (80 - lat) * 2;
+    const land = LAND.map(poly => `<path d="M${poly.map(([a, b]) => `${X(a).toFixed(0)} ${Y(b).toFixed(0)}`).join(" L")} Z" class="f-soft"/>`).join("");
+    const names = t("countries");
+    // [key, lon, lat, label dx, label dy, text-anchor]
+    const exporters = [["Australia",134,-25,0,26,"start"],["New Zealand",174,-41,12,24,"end"],["Japan",138,37,10,-8,"start"],["France",2,47,-62,22,"start"],["US",-98,39,-24,-12,"start"],["UK",-2,54,-48,-8,"start"]];
+    const indo = [113, -2];
+    let lines = "", dots = "", labels = "";
+    exporters.forEach(([key, lon, lat, dx, dy, anchor]) => {
+      const x1 = X(lon), y1 = Y(lat), x2 = X(indo[0]), y2 = Y(indo[1]);
+      const mx = (x1 + x2) / 2, my = Math.min(y1, y2) - 40;
+      lines += `<path d="M${x1} ${y1} Q${mx} ${my} ${x2} ${y2}" fill="none" class="s-muted" stroke-width="1.6" stroke-dasharray="4 4"/>`;
+      dots += `<circle cx="${x1}" cy="${y1}" r="6" class="f-ink"/>`;
+      labels += `<text x="${x1 + dx}" y="${y1 + dy}" font-size="17" text-anchor="${anchor}">${esc(names[key])}</text>`;
+    });
+    dots += `<circle cx="${X(indo[0])}" cy="${Y(indo[1])}" r="9" class="f-accent"/>`;
+    labels += `<text x="${X(indo[0]) - 70}" y="${Y(indo[1]) + 30}" font-size="19" font-weight="700" class="f-accent">${esc(t("indonesia"))}</text>`;
+    return chartBox(`
+<svg viewBox="0 0 720 276" role="img" aria-label="${esc(t("mapAria"))}">
+  ${land}${lines}${dots}<g class="map-labels">${labels}</g>
+</svg>`, t("source") + "Neilson",
+      `<p class="chart-legend"><span class="dot dot-ink"></span>${esc(t("mapLegend"))} &nbsp; <span class="dot dot-accent"></span>${esc(t("indonesia"))}</p>`);
+  },
+
+  /* Section 7: more than 850 million tons of greenhouse gases ≈ 189 coal power plants */
+  s7() {
+    let icons = "";
+    for (let k = 0; k < 189; k++) {
+      const col = k % 21, row = Math.floor(k / 21);
+      icons += `<use href="#plant" x="${21 + col * 18}" y="${84 + row * 17}"/>`;
+    }
+    return chartBox(`
+<svg viewBox="0 0 420 270" role="img" aria-label="${esc(t("s7Aria"))}">
+  <defs>
+    <symbol id="plant" viewBox="0 0 14 13" width="14" height="13">
+      <rect x="0" y="6" width="14" height="7" rx="1" fill="currentColor"/>
+      <rect x="9" y="0" width="3" height="7" fill="currentColor"/>
+    </symbol>
+  </defs>
+  <text x="21" y="32" font-size="20" font-weight="700">${esc(t("s7l1"))}</text>
+  <text x="21" y="56" font-size="14">${esc(t("s7l2"))}</text>
+  <g class="plants">${icons}</g>
+  <text x="21" y="258" font-size="15">${esc(t("s7l3a"))}<tspan font-weight="700">${esc(t("s7l3b"))}</tspan></text>
+</svg>`, t("source") + "CIEL");
+  },
+
+  /* Section 8: timeline */
+  s8() {
+    const items = t("timeline");
+    let body = `<line x1="78" y1="26" x2="78" y2="${26 + 3 * 76}" class="s-muted" stroke-width="2"/>`;
+    items.forEach(([year, a, b], k) => {
+      const y = 26 + k * 76;
+      body += `<circle cx="78" cy="${y}" r="8" class="f-accent"/>
+  <text x="10" y="${y + 6}" font-size="18" font-weight="700">${year}</text>
+  <text x="100" y="${y + (b ? 5 : 7)}" font-size="15" font-weight="600">${esc(a)}</text>
+  ${b ? `<text x="100" y="${y + 25}" font-size="14">${esc(b)}</text>` : ""}`;
+    });
+    return chartBox(`
+<svg viewBox="0 0 420 290" role="img" aria-label="${esc(t("timelineAria"))}">
+  ${body}
+</svg>`, t("sources") + "Brooks et al.; Basel Convention; PBS NewsHour; Neilson");
+  }
+};
+
+/* a photo with its small credit line (or a gray box if there is no photo yet) */
+function photoHTML(id, alt) {
+  const ph = PHOTOS[id];
+  if (ph && ph.src) {
+    return `<figure class="photo"><img src="${ph.src}" alt="${esc(alt)}">` +
+           `<figcaption class="photo-credit">${esc(t("photo") + (ph.credit || ""))}</figcaption></figure>`;
+  }
+  return `<figure class="photo photo-empty"><span>${esc(t("photoBox"))}</span></figure>`;
+}
+
+/* put the section charts and photos into their places (again after a language switch) */
+function fillSectionCharts() {
+  document.querySelectorAll("[data-chart]").forEach(el => { el.innerHTML = CHARTS[el.dataset.chart](); });
+  document.querySelectorAll("[data-photo]").forEach(el => { el.innerHTML = photoHTML(el.dataset.photo, t(el.dataset.altKey) || ""); });
+}
+
+/* static labels and aria-labels in the HTML (data-ui / data-ui-aria) */
+function applyUI() {
+  document.querySelectorAll("[data-ui]").forEach(el => { el.textContent = t(el.dataset.ui); });
+  document.querySelectorAll("[data-ui-aria]").forEach(el => { el.setAttribute("aria-label", t(el.dataset.uiAria)); });
+}
+
+
+
+
+/* =====================================================================
+   CARD FRONT TEXT: CHANGE THE CARD WORDING HERE
+   ---------------------------------------------------------------------
+   This is the text on the FRONT of the card beside each stop.
+   For now it is the "Card front" text from content.md, as a placeholder.
+   Type your new wording between the backticks ` `.
+   ===================================================================== */
+const CARD_FRONT = {
+  A: `Recycled!`,                    // Stop A: The Recycling Bin
+  B: `Sent away to be recycled`,     // Stop B: The Ship
+  C: `Clean bales of waste paper`,   // Stop C: East Java
+  D: `Cheap, everyday tofu`,         // Stop D: The Tofu Factory
+  E: `A farm egg`                    // Stop E: The Body
+};
+// 中文版卡片正面（来自 content-zh.md 的 "Card front"）
+const CARD_FRONT_ZH = {
+  A: `已回收！`,
+  B: `送去回收了`,
+  C: `一捆捆干净的废纸`,
+  D: `便宜的日常豆腐`,
+  E: `一颗农家鸡蛋`
+};
+
+
+/* =====================================================================
+   CARD HINTS —— 卡片的提示效果（只用于 Stop A 到 E）
+   ===================================================================== */
+const PEEK_IDLE_SECONDS = 5;  // 卡片出现后，如果这么多秒没有任何操作，就再"偷看"一次背面；
+                              // 继续不动就每隔这么多秒重复一次。调大 = 提示得更少
+const HOVER_SCALE = 1.05;     // 电脑上鼠标移到卡片上时放大的倍数（1 = 不放大，1.05 = 放大 5%）
+
+
+/* =====================================================================
+   CARD COLORS: the card back, which grows to fill the screen
+   when the card is clicked. Any CSS color works.
+   ===================================================================== */
+const CARD_COLOR = {
+  A: "#cfe0d6",   // soft sage
+  B: "#cddbe8",   // soft blue
+  C: "#ecdcbf",   // soft sand
+  D: "#efd2c4",   // soft peach
+  E: "#e2d0de"    // soft mauve
+};
+
+
+/* =====================================================================
+   ROUTE —— 路线和站点的位置（可以直接微调）
+   ---------------------------------------------------------------------
+   路线是一串点，按顺序连成一条平滑的虚线（往下滑 = 沿着这串点往前走）。
+   x：左右位置，单位是像素。负数 = 往左，正数 = 往右（Origin 在 0）
+   y：上下位置，单位是像素。数字越大越往下；
+      比上一个点小 = 这一段往上走
+   有 stop 的点是站点（红点会停在那里），其余的点只是让路线拐弯。
+   想让某一段弯得更厉害，就把中间的点往旁边挪；想多一个弯，就加一个点。
+   电脑上 1 = 1 像素；手机上整条路线按 PHONE_SCALE 缩小。
+
+   注意：
+   - 路线不要自己交叉；相邻两站之间的路程最好有 600 像素以上。
+   - 站点左右两边至少有一边要空出约 450 × 400 像素，放卡片用。
+   - 卡片会自动放在不压住路线的那一侧；想手动指定，
+     在站点那一行加 side: "left" 或 side: "right"。
+   ===================================================================== */
+const ROUTE = [
+  { stop: "origin", x:    0, y:    0 },   // Origin（文字在它下方）
+  {                 x: -250, y:  -20 },   // 先往左，微微往上
+  {                 x: -470, y:  200 },   // 往左下
+  { stop: "A",      x: -420, y:  560 },   // Stop A
+  {                 x: -560, y:  900 },   // 继续往左下
+  {                 x: -300, y: 1150 },   // 往右拐
+  { stop: "B",      x:   40, y: 1080 },   // Stop B（往上走一小段到这里）
+  {                 x:   60, y: 1400 },   // 往下
+  {                 x:  300, y: 1650 },   // 往右下
+  { stop: "C",      x:  620, y: 1560 },   // Stop C（又往上一点）
+  {                 x:  520, y: 1900 },   // 往回拐
+  {                 x:  150, y: 2050 },   // 往左
+  { stop: "D",      x: -150, y: 2300 },   // Stop D
+  {                 x:    0, y: 2650 },   // 往右下
+  {                 x:  350, y: 2800 },
+  { stop: "E",      x:  420, y: 3150 },   // Stop E
+  {                 x:  520, y: 3500 },   // E 之后的一小段（通往 Section 6）
+  {                 x:  480, y: 3900 }
+];
+
+const PHONE_SCALE = 0.75;   // 手机上整条路线缩小的比例（1 = 和电脑一样大）
+const FRAME_SHIFT = 0.35;   // 到站后，镜头往"红点 + 卡片"中心挪的程度：
+                            // 0 = 红点一直在正中间；1 = 完全对准这一组的中心。
+                            // 卡片快出屏幕时，镜头会自动多挪一点，保证卡片完整显示。
+const FRAME_RANGE = 220;    // 离站点多近（像素）时开始这个小挪动；越大挪得越早、越慢
+
+
+/* =====================================================================
+   TEXT IN BOTH LANGUAGES
+   Generated from content.md (en) and content-zh.md (zh) — every
+   paragraph in the same order. References / Image Credits stay English.
+   ===================================================================== */
+const I18N = {
+ "en": {
+  "opening.title": "Where Does Our Plastic Go?",
+  "opening.subtitle": "Have you ever thought about where your plastic goes after you throw it away?",
+  "opening.button": "Start",
+  "origin.title": "Origin: Throwing it away",
+  "origin.p": [
+   "You finish a drink. You throw the bottle into the recycling bin. Done. Or is it?"
+  ],
+  "A.title": "Stop A: The Recycling Bin",
+  "A.front": "Recycled!",
+  "A.back": "Only 9% of all plastic ever made has been recycled (Geyer et al.).",
+  "A.p": [
+   "Many people think that when they put plastic into a recycling bin, the plastic will be cleaned, sent back to factories, and used again. But what happens to trash after we throw it away is something we never see. We only want it to leave our sight. Once it is gone, we feel it has \"been taken care of.\" Plastic is light, cheap, and strong. It also takes hundreds of years to break down. In fact, only 9% of all plastic ever made has been recycled (Geyer et al.). Most of it is burned, buried, or dumped into the ocean. Out of sight feels the same as solved."
+  ],
+  "B.title": "Stop B: The Ship",
+  "B.front": "Sent away to be recycled",
+  "B.back": "In 2018, China stopped accepting foreign plastic waste. 111 million metric tons of plastic waste would need a new place to go by 2030 (Brooks et al.).",
+  "B.p": [
+   "For decades, China was the center of global plastic recycling. Since 1992, China imported about 45% of the world's plastic waste (Brooks et al.). China used this plastic to supply its own factories (GAIA). Rich countries in Europe, Asia, and the Americas made more than 85% of all plastic waste exports. Shipping waste to China was cheaper than processing it at home (Brooks et al.). In 2018, China started its National Sword policy and stopped accepting most foreign plastic waste. Researchers estimated that 111 million metric tons of plastic waste would need a new place to go by 2030 (Brooks et al.). Much of it went to Southeast Asia, and Indonesia became a new hotspot. In 2024 alone, Indonesia imported about 260,000 tons of plastic waste. This plastic comes from Australia, New Zealand, Japan, France, the US, and the UK (Neilson).",
+   "As a Chinese person, I am glad that my country became stronger and could say no. But the waste did not disappear. It moved to countries that were even poorer, and they could not say no. This makes me sad, but I do not know what could be done. Rich countries are rich now. If they cannot send their waste away, they must burn it themselves or use less plastic. But plastic is very useful, and people with money do not want to give up their comfortable life."
+  ],
+  "C.title": "Stop C: East Java",
+  "C.front": "Clean bales of waste paper",
+  "C.back": "Plastic is hidden inside the paper. What the mills do not want is dumped or burned near the Brantas River (GAIA).",
+  "C.p": [
+   "Much of the plastic arrives in Indonesia hidden inside imported waste paper. Paper mills in East Java buy this paper to make new paper products, but they do not want the plastic mixed in. So they sell it to brokers or give it away (Neilson). In Bangun, a rice-farming village, people sort this plastic waste and sell what they can. The rest is dumped or burned near the Brantas River (GAIA). Some villagers burn it just to get rid of the piles around their houses (Kahfi).",
+   "Bangun is a small village in Mojokerto Regency (Kahfi). Not long ago, people here worked in rice and corn fields. Today, many of them have turned to waste work instead (GAIA). For many families, sorting plastic has become a small home business. The village did not choose to become a dumping ground. The waste simply arrived, and people found a way to live with it."
+  ],
+  "D.title": "Stop D: The Tofu Factory",
+  "D.front": "Cheap, everyday tofu",
+  "D.back": "The furnaces burn imported plastic. A truckload of plastic costs about $13. The same amount of wood costs $130 (Neilson).",
+  "D.p": [
+   "In the nearby village of Tropodo, about 60 tofu factories burn plastic every day to fuel their boilers and fryers. Together they make about 60 tonnes of tofu, which is sold across the region, including the big city of Surabaya (Neilson). Burning waste in the open is illegal in Indonesia, but it is still common. One owner said a truckload of imported plastic costs about $13, while the same amount of wood costs $130 (Neilson). For these factories, plastic is simply the cheaper choice compared to wood.",
+   "Tofu is not just a product here. It is one of the few cheap sources of protein in Indonesia (Kahfi). The average Indonesian eats about 8 kg of tofu every year (Neilson). The tofu factories are also a major employer in Tropodo (Paddock, \"To Make This Tofu\"). So the smoke is tied to food, jobs, and daily life at the same time.",
+   "When the Guardian asked about the health risks, one worker said they all smoked cigarettes anyway, \"and none of us have got sick\" (Neilson). From the outside, this can look like strength. People keep working \"despite the odds.\" But in class, we read Resnick's work on Romani street sweepers in Bulgaria. She shows that calling poor people \"resilient\" can make their hard conditions seem natural. The sweepers called it \"getting used to it,\" and getting used to it takes a lot of daily work (Resnick). The workers in Tropodo are not naturally tougher than other people. They get used to the smoke because they have no other choice. Calling them \"resilient\" lets the rest of us stop asking why they have to be."
+  ],
+  "E.title": "Stop E: The Body",
+  "E.front": "A farm egg",
+  "E.back": "Eggs near the tofu factories had dioxin levels 70 times higher than the European safe limit (IPEN). Tofu from a nearby market had microplastics (Neilson).",
+  "E.p": [
+   "The smoke from burning plastic does not stay in the air. It goes into the soil, the water, and the food. In 2019, researchers tested eggs from free-range chickens near the tofu factories in Tropodo. The eggs had dioxin levels 70 times higher than the European safe limit (IPEN). Dioxin is a chemical that can cause cancer. They also found other banned toxic chemicals in the eggs (IPEN). A 2024 study found that eating just half an egg from this area would exceed the safe daily dioxin level by 48 times (Neilson). The tofu is not safe either. The local group Ecoton found microplastics in tofu sold at a market near Tropodo (Neilson). Experts say burning plastic also raises the risk of breathing problems and long-term illness (Neilson). Workers in the tofu factories breathe this smoke almost every day (Kahfi).",
+   "Plastic also hurts people in slower ways. Plastic in the ocean breaks down into microplastics under UV light. These tiny pieces move through the whole food chain and end up in our bodies. Plastic buried in the ground also damages the soil.",
+   "In class, we read Agard-Jones's \"Bodies in the System.\" It shows that toxic chemicals do not affect everyone equally. Some bodies carry much more of the burden than others. In East Java, the people who made the least plastic waste are the ones eating it.",
+   "This harm is slow. It is not one accident. Ash falls on the ground, chickens eat from the ground, and people eat the eggs, day after day. In class, we read Nading's work on kidney disease among sugar cane workers in Nicaragua. The company treated toxic exposure as single events, not as a slow disaster that seeps into the land and the people living nearby (Nading). Something similar happened here. After the IPEN report came out, the Indonesian government questioned the study and let the plastic burning continue (Paddock, \"Indonesia Lets\"). The local government even started a campaign telling people to keep eating tofu and eggs (Riyanto). The paper mills that supply the plastic did not answer the Guardian's questions (Neilson). This is plausible deniability. By doubting the evidence and staying silent, no one has to take responsibility."
+  ],
+  "s6.title": "Section 6: Why Them?",
+  "s6.p": [
+   "Many people in rich countries care about the environment. But they do not want to ruin their own land, so they send their waste to other countries and even make money from it. This is like colonialism. Colonial powers also damaged other people's land, kept the good things for themselves, and did not care about the people there. Indonesia was a Dutch colony, and some scholars call this pattern \"waste colonialism\" (Liboiron).",
+   "Most countries that export waste are rich countries in the Global North. Many of them are white-majority countries, and much of their wealth came from colonialism and war. Being poor is not natural. It was made by history. When people see poorer countries burn plastic, they say, \"Just stop burning it,\" or \"Just stop littering.\" But they do not know where their own trash went after they threw it into the bin. This kind of thinking flattens other people's lives. It ignores why they have no choice.",
+   "This is also connected to neoliberalism. In class, we learned that neoliberal thinking puts the blame on individuals instead of systems. We are told to recycle better. Villagers are told to stop burning. But the paper mills, the plastic companies, and the exporting countries are rarely asked to change. When we only look at individual choices, it becomes easy to blame the poorest people for their own problems. In the end, the people most affected by this crisis are the people who contributed the least to it.",
+   "I once saw a comment online that said: \"When it comes to luxury and wealth, I'm left out. But when it comes to pollution, I get all the blame.\" I think this sums up the problem."
+  ],
+  "side.title": "China's Story",
+  "side.text": "China followed a similar path. To grow, China kept costs low with cheap labor. Most products in the world are made in China, but workers' pay is low. China also gave up its own environment. The pollution from making these products stayed in China.",
+  "s7.title": "Section 7: Plastic and Climate Change",
+  "s7.p": [
+   "Plastic is not only a pollution problem. It is also a climate problem. Plastic is made from oil. When it is burned, it releases greenhouse gases into the air. In 2019 alone, making and burning plastic released more than 850 million tons of greenhouse gases. That is like the pollution from 189 coal power plants (CIEL). Rich countries call recycling a green solution. But much of their \"recycling\" just moves the pollution somewhere else. The plastic does not disappear. It only becomes someone else's problem.",
+   "People often say \"humans\" caused climate change. But this hides who really made the waste and who pays for it. The people burning plastic in Tropodo did not make this plastic. They only live with what is left."
+  ],
+  "s8.title": "Section 8: Not Solved Yet",
+  "s8.p": [
+   "Today, the problem is still not solved. In 2025, Indonesia banned plastic waste imports, but plastic still comes in mixed with waste paper (Neilson).",
+   "So what can be done? Asking rich countries to give back their wealth will not work. No one will listen. Many campaigns tell ordinary people to use less plastic, while companies keep making single-use packaging. But many people in poor countries are struggling just to eat. It is not that they do not care about the environment. They care, but they have no choice. In Tropodo, many residents hate the smoke, but they cannot stop it. One tofu factory owner said he worries about health, but going back to wood would cost six times more. He asked the government to help factories pay for cleaner fuel (Neilson). Helping poor communities have real choices may do more than telling them to stop.",
+   "History also shows that change often comes when the weaker side becomes strong enough to say no. China said no in 2018. Malaysia sent 150 containers of plastic waste back to 13 mostly rich countries (PBS NewsHour). In 2019, 187 countries agreed to new rules under the Basel Convention. Now, mixed plastic waste cannot be sent to poorer countries without their permission. The US has not joined (Basel Convention). Indonesia now has its own ban, and local groups like Ecoton test local tofu to collect evidence (Neilson). Change will not come from the kindness of rich countries. It will come when poorer countries and communities gain the power to refuse.",
+   "These actions show agency. In anthropology, agency means people can still act and change their situation, even when their choices are limited. The tofu factory owner asking for help with clean fuel, Ecoton testing local food, and Malaysia sending waste back are all forms of agency. The people in East Java are not only victims. They are already working hard to change their situation."
+  ],
+  "note.title": "Author's Note: Why I Made This",
+  "note.p": [
+   "When I was in Daocheng Yading, a nature reserve in Sichuan, China, I picked up plastic trash on the grassland. I knew it might not change anything. I did it for my conscience, so I could feel a little better. But when I carried the bags down the mountain, the trash cans there were already overflowing. No one was taking care of them. I left my bags next to the cans. At that moment, I felt it was no different from never picking them up at all.",
+   "That moment stayed with me. Where does our trash really go? This website is my answer.",
+   "I am not outside this system. I am Chinese, and I study abroad. I use products from all over the world. I know these facts, but I still enjoy the comfort this system gives me. So I do not want to tell anyone what they should do. That would only flatten other people's lives.",
+   "When I started this project, I thought the weak would always be bullied. Resources are limited, so someone always has to lose. I still think rich countries will not give up their comfort on their own. But I learned that being weak is not natural. It was made by history. And change does happen when the weaker side becomes strong enough to say no.",
+   "There is a quote by Romain Rolland that I like: \"There is only one heroism in the world: to see the world as it is, and to love it.\" I cannot fix this problem. But I can see it clearly, and still choose to do the small things my conscience asks of me."
+  ],
+  "note.sig": "— Hongyi (Holly) Mao, ANTH 105"
+ },
+ "zh": {
+  "opening.title": "我们的塑料去哪了？",
+  "opening.subtitle": "你有没有想过，塑料被扔掉之后去了哪里？",
+  "opening.button": "开始",
+  "origin.title": "Origin: 扔掉它",
+  "origin.p": [
+   "你喝完一瓶饮料，把瓶子扔进回收桶。结束了。真的吗？"
+  ],
+  "A.title": "Stop A: 回收桶",
+  "A.front": "已回收！",
+  "A.back": "人类生产过的所有塑料中，只有 9% 被回收过 (Geyer et al.)。",
+  "A.p": [
+   "很多人以为，把塑料放进回收桶后，它会被清洗干净，送回工厂，再次被使用。但垃圾被扔掉之后发生了什么，我们从来看不到。我们只希望它离开我们的视线。只要它不见了，我们就觉得它\"已经被处理好了\"。塑料又轻、又便宜、又结实，还要几百年才能分解。事实上，人类生产过的所有塑料中，只有 9% 被回收过 (Geyer et al.)。大部分塑料被烧掉、被埋掉，或者被倒进海里。看不见，就好像问题已经解决了。"
+  ],
+  "B.title": "Stop B: 运输船",
+  "B.front": "送去回收了",
+  "B.back": "2018 年，中国停止接收外国塑料垃圾。到 2030 年，将有 1.11 亿吨塑料垃圾需要找新的去处 (Brooks et al.)。",
+  "B.p": [
+   "几十年来，中国一直是全球塑料回收的中心。从 1992 年起，中国进口了全世界约 45% 的塑料垃圾 (Brooks et al.)，用来供应自己的工厂 (GAIA)。欧洲、亚洲和美洲的富裕国家占了全球塑料垃圾出口的 85% 以上。把垃圾运到中国，比在本国处理更便宜 (Brooks et al.)。2018 年，中国开始实施\"国门利剑\"（National Sword）政策，停止接收大部分外国塑料垃圾。研究者估计，到 2030 年，将有 1.11 亿吨塑料垃圾需要找新的去处 (Brooks et al.)。其中很多去了东南亚，印尼成了新的热点。仅 2024 年一年，印尼就进口了约 26 万吨塑料垃圾。这些塑料来自澳大利亚、新西兰、日本、法国、美国和英国 (Neilson)。",
+   "作为一个中国人，我很高兴我的国家变强了，可以说\"不\"。但垃圾并没有消失。它去了更穷的国家，而这些国家没有能力说\"不\"。这让我很难过，但我也不知道能做什么。富裕的国家现在就是富裕。如果不能把垃圾送走，他们就只能自己烧掉，或者少用塑料。但塑料太好用了，有钱的人不会想放弃自己舒适的生活。"
+  ],
+  "C.title": "Stop C: 东爪哇",
+  "C.front": "一捆捆干净的废纸",
+  "C.back": "塑料藏在废纸里。造纸厂不要的塑料，被倒在或烧在 Brantas River 河边 (GAIA)。",
+  "C.p": [
+   "很多塑料是藏在进口废纸里进入印尼的。东爪哇的造纸厂买这些废纸来做新的纸制品，但他们不要混在里面的塑料，所以把塑料卖给中间商，或者直接送掉 (Neilson)。在种稻谷的小村庄 Bangun，村民分拣这些塑料垃圾，能卖的就卖掉。剩下的被倒在或烧在 Brantas River 河边 (GAIA)。有些村民烧垃圾，只是为了清掉堆在家门口的垃圾山 (Kahfi)。",
+   "Bangun 是 Mojokerto 县的一个小村庄 (Kahfi)。不久以前，这里的人还在稻田和玉米地里干活。如今，很多人改做了垃圾相关的工作 (GAIA)。对许多家庭来说，分拣塑料成了一份家庭副业。这个村子没有选择成为垃圾场。垃圾就这样来了，人们只能想办法和它一起生活。"
+  ],
+  "D.title": "Stop D: 豆腐厂",
+  "D.front": "便宜的日常豆腐",
+  "D.back": "炉子里烧的是进口塑料。一卡车塑料大约 13 美元，同样多的木头要 130 美元 (Neilson)。",
+  "D.p": [
+   "在附近的 Tropodo 村，大约 60 家豆腐厂每天烧塑料来给锅炉和油锅加热。它们每天一共生产约 60 吨豆腐，卖到整个地区，包括大城市 Surabaya (Neilson)。在印尼，露天焚烧垃圾是违法的，但仍然很普遍。一位老板说，一卡车进口塑料大约 13 美元，同样多的木头要 130 美元 (Neilson)。对这些工厂来说，和木头相比，塑料就是更便宜的选择。",
+   "在这里，豆腐不只是一种商品。它是印尼为数不多的便宜蛋白质来源之一 (Kahfi)。印尼人平均每人每年吃约 8 公斤豆腐 (Neilson)。豆腐厂也是 Tropodo 的主要雇主 (Paddock, \"To Make This Tofu\")。所以，这些烟雾同时连着食物、工作和日常生活。",
+   "当 Guardian 的记者问到健康风险时，一位工人说，反正他们都抽烟，\"我们也没有人生病\" (Neilson)。从外面看，这好像是一种坚强：人们\"在困境中\"继续工作。但我们在课上读过 Resnick 对保加利亚罗姆人清洁工的研究。她指出，把穷人称为\"有韧性\"（resilient），会让他们艰难的处境看起来很自然。那些清洁工把这叫作\"习惯了\"，而\"习惯\"本身需要每天大量的付出 (Resnick)。Tropodo 的工人并不比别人天生更坚强。他们习惯了烟雾，是因为没有别的选择。说他们\"有韧性\"，会让我们其他人不再追问：为什么他们必须这样坚强？"
+  ],
+  "E.title": "Stop E: 身体",
+  "E.front": "一颗农家鸡蛋",
+  "E.back": "豆腐厂附近的鸡蛋里，二噁英（dioxin）含量是欧洲安全标准的 70 倍 (IPEN)。附近市场卖的豆腐里检测出了微塑料 (Neilson)。",
+  "E.p": [
+   "烧塑料的烟不会只留在空气里，它会进入土壤、水和食物。2019 年，研究人员检测了 Tropodo 豆腐厂附近散养鸡下的蛋。鸡蛋里的二噁英含量是欧洲安全标准的 70 倍 (IPEN)。二噁英是一种可能致癌的化学物质。研究人员还在鸡蛋里发现了其他被禁止的有毒化学物质 (IPEN)。2024 年的一项研究发现，只吃这一带半个鸡蛋，摄入的二噁英就会超过每日安全值 48 倍 (Neilson)。豆腐也不安全。当地组织 Ecoton 在 Tropodo 附近市场卖的豆腐里检测出了微塑料 (Neilson)。专家说，烧塑料还会增加呼吸道疾病和慢性病的风险 (Neilson)。豆腐厂的工人几乎每天都在吸这些烟 (Kahfi)。",
+   "塑料还会以更缓慢的方式伤害人。海洋里的塑料在紫外线照射下会分解成微塑料。这些微小的碎片会进入整个食物链，最后进入我们的身体。埋在地下的塑料也会破坏土壤。",
+   "我们在课上读过 Agard-Jones 的 \"Bodies in the System\"。她指出，有毒化学物质对每个人的影响并不相同，有些身体承受的负担比别人多得多。在东爪哇，产生塑料垃圾最少的人，却在把它吃下去。",
+   "这种伤害是缓慢的，不是一次事故。灰烬落在地上，鸡在地上啄食，人们吃下鸡蛋，日复一日。我们在课上读过 Nading 对尼加拉瓜甘蔗工人肾病的研究。公司把有毒物质的接触当成一次次单独的事件，而不是一场慢慢渗入土地和周围居民身体的灾难 (Nading)。这里也发生了类似的事。IPEN 的报告发布后，印尼政府质疑这项研究，并让烧塑料继续下去 (Paddock, \"Indonesia Lets\")。地方政府甚至发起宣传，叫大家继续吃豆腐和鸡蛋 (Riyanto)。提供塑料的造纸厂也没有回应 Guardian 的提问 (Neilson)。这就是\"合理推诿\"（plausible deniability）：通过质疑证据和保持沉默，没有人需要承担责任。"
+  ],
+  "s6.title": "Section 6: 为什么是他们？",
+  "s6.p": [
+   "富裕国家的很多人关心环境。但他们不想破坏自己的土地，所以把垃圾送到别的国家，甚至还能从中赚钱。这和殖民很像。殖民者也曾破坏别人的土地，把好东西留给自己，不在乎当地的人。印尼曾是荷兰的殖民地，有学者把这种模式称为\"垃圾殖民主义\"（waste colonialism）(Liboiron)。",
+   "出口垃圾的大多是全球北方（Global North）的富裕国家。其中很多是以白人为主的国家，而它们的大部分财富来自殖民和战争。贫穷不是天生的，是历史造成的。当人们看到更穷的国家烧塑料时，会说\"别烧了不就好了\"，或者\"别乱扔垃圾不就好了\"。但他们不知道自己扔进回收桶的垃圾最后去了哪里。这种想法把别人的生活扁平化了，忽视了他们为什么没有选择。",
+   "这也和新自由主义（neoliberalism）有关。我们在课上学到，新自由主义的思维把责任推给个人，而不是追究整个体系。我们被要求好好回收，村民被要求别再烧塑料。但造纸厂、塑料公司和出口国却很少被要求改变。如果只盯着个人的选择，就很容易把问题怪到最穷的人身上。最终，受这场危机影响最深的人，恰恰是对它贡献最少的人。",
+   "我曾在网上看到一条评论：\"纸醉金迷不带我，环境污染全怪我。\"我觉得这句话说出了问题的本质。"
+  ],
+  "side.title": "中国的故事",
+  "side.text": "中国也走过类似的路。为了发展，中国靠廉价劳动力压低成本。世界上大部分产品都是中国制造的，但工人的工资很低。中国也牺牲了自己的环境，生产这些产品的污染都留在了中国。",
+  "s7.title": "Section 7: 塑料与气候变化",
+  "s7.p": [
+   "塑料不只是污染问题，也是气候问题。塑料是用石油做的，燃烧时会向空气中排放温室气体。仅 2019 年一年，塑料的生产和焚烧就排放了超过 8.5 亿吨温室气体，相当于 189 座燃煤电厂的排放量 (CIEL)。富裕国家把回收称为绿色的解决方案，但他们的很多\"回收\"只是把污染转移到了别的地方。塑料没有消失，只是变成了别人的问题。",
+   "人们常说是\"人类\"造成了气候变化。但这种说法掩盖了到底是谁制造了垃圾、又是谁在承担后果。在 Tropodo 烧塑料的人并没有制造这些塑料，他们只是承受着剩下的东西。"
+  ],
+  "s8.title": "Section 8: 问题还没有解决",
+  "s8.p": [
+   "今天，这个问题仍然没有解决。2025 年，印尼禁止进口塑料垃圾，但塑料仍然混在废纸里进来 (Neilson)。",
+   "那么，能做些什么？要求富裕国家把财富还回来是行不通的，没有人会理。很多宣传叫普通人少用塑料，公司却继续生产一次性包装。但在贫穷的国家，很多人光是吃饱饭就已经很难了。不是他们不在乎环境。他们在乎，只是没有选择。在 Tropodo，很多居民讨厌这些烟，却无力阻止。一位豆腐厂老板说他担心健康，但改回烧木头成本会涨六倍。他希望政府帮助工厂支付更干净的燃料 (Neilson)。帮助贫穷的社区拥有真正的选择，也许比叫他们停下来更有用。",
+   "历史也告诉我们，改变往往发生在弱者强大到可以说\"不\"的时候。2018 年，中国说了\"不\"。马来西亚把 150 个装满塑料垃圾的集装箱退回给 13 个大多是富裕的国家 (PBS NewsHour)。2019 年，187 个国家在《巴塞尔公约》（Basel Convention）下同意了新规定：现在，混合塑料垃圾必须经过贫穷国家的同意才能送过去。美国没有加入 (Basel Convention)。印尼现在也有了自己的禁令，Ecoton 这样的当地组织也在检测当地的食物，收集证据 (Neilson)。改变不会来自富裕国家的善心，而是来自贫穷的国家和社区获得拒绝的力量。",
+   "这些行动体现了能动性（agency）。在人类学里，能动性指的是即使选择有限，人们仍然可以行动、改变自己的处境。要求补贴干净燃料的豆腐厂老板、检测当地食物的 Ecoton、把垃圾退回去的马来西亚，都是能动性的体现。东爪哇的人不只是受害者，他们已经在努力改变自己的处境。"
+  ],
+  "note.title": "Author's Note: 我为什么做这个网站",
+  "note.p": [
+   "我在四川稻城亚丁自然保护区时，曾在草原上捡过塑料垃圾。我知道这可能改变不了什么。我这样做是为了自己的良心，让自己好受一点。但当我把垃圾袋带下山时，山下的垃圾桶早就满得溢出来了，没有人管。我把袋子放在垃圾桶旁边。那一刻，我觉得这和根本没捡没有什么区别。",
+   "那一刻一直留在我心里。我们的垃圾到底去了哪里？这个网站就是我的答案。",
+   "我并不在这个体系之外。我是中国人，在国外留学，用着来自世界各地的产品。我知道这些事实，却依然享受着这个体系带给我的便利。所以我不想告诉任何人应该怎么做，那只会把别人的生活扁平化。",
+   "刚开始做这个项目时，我觉得弱者永远会被欺负。资源是有限的，总有人要牺牲。我仍然认为富裕国家不会主动放弃自己的舒适。但我明白了，弱不是天生的，是历史造成的。而当弱者强大到可以说\"不\"的时候，改变确实会发生。",
+   "罗曼·罗兰有一句话我很喜欢：\"世界上只有一种英雄主义，那就是在认清生活的真相之后，依然热爱生活。\"我解决不了这个问题。但我可以把它看清楚，并且依然选择去做良心要求我做的那些小事。"
+  ],
+  "note.sig": "— Holly，ANTH 105"
+ }
+};
+
+/* =====================================================================
+   JOURNEY CONTENT (text copied exactly from content.md)
+   ===================================================================== */
+const STOPS = [
+  {
+    id: "origin", short: "O", label: "Origin",
+    title: "Origin: Throwing it away",
+    back: null,
+    text: [
+      `You finish a drink. You throw the bottle into the recycling bin. Done. Or is it?`
+    ]
+  },
+  {
+    id: "A", short: "A", label: "Recycling Bin",
+    title: "Stop A: The Recycling Bin",
+    back: `Only 9% of all plastic ever made has been recycled (Geyer et al.).`,
+    text: [
+      `Many people think that when they put plastic into a recycling bin, the plastic will be cleaned, sent back to factories, and used again. But what happens to trash after we throw it away is something we never see. We only want it to leave our sight. Once it is gone, we feel it has "been taken care of." Plastic is light, cheap, and strong. It also takes hundreds of years to break down. In fact, only 9% of all plastic ever made has been recycled (Geyer et al.). Most of it is burned, buried, or dumped into the ocean. Out of sight feels the same as solved.`
+    ]
+  },
+  {
+    id: "B", short: "B", label: "Ship",
+    title: "Stop B: The Ship",
+    back: `In 2018, China stopped accepting foreign plastic waste. 111 million metric tons of plastic waste would need a new place to go by 2030 (Brooks et al.).`,
+    text: [
+      `For decades, China was the center of global plastic recycling. Since 1992, China imported about 45% of the world's plastic waste (Brooks et al.). China used this plastic to supply its own factories (GAIA). Rich countries in Europe, Asia, and the Americas made more than 85% of all plastic waste exports. Shipping waste to China was cheaper than processing it at home (Brooks et al.). In 2018, China started its National Sword policy and stopped accepting most foreign plastic waste. Researchers estimated that 111 million metric tons of plastic waste would need a new place to go by 2030 (Brooks et al.). Much of it went to Southeast Asia, and Indonesia became a new hotspot. In 2024 alone, Indonesia imported about 260,000 tons of plastic waste. This plastic comes from Australia, New Zealand, Japan, France, the US, and the UK (Neilson).`,
+      `As a Chinese person, I am glad that my country became stronger and could say no. But the waste did not disappear. It moved to countries that were even poorer, and they could not say no. This makes me sad, but I do not know what could be done. Rich countries are rich now. If they cannot send their waste away, they must burn it themselves or use less plastic. But plastic is very useful, and people with money do not want to give up their comfortable life.`
+    ]
+  },
+  {
+    id: "C", short: "C", label: "East Java",
+    title: "Stop C: East Java",
+    back: `Plastic is hidden inside the paper. What the mills do not want is dumped or burned near the Brantas River (GAIA).`,
+    text: [
+      `Much of the plastic arrives in Indonesia hidden inside imported waste paper. Paper mills in East Java buy this paper to make new paper products, but they do not want the plastic mixed in. So they sell it to brokers or give it away (Neilson). In Bangun, a rice-farming village, people sort this plastic waste and sell what they can. The rest is dumped or burned near the Brantas River (GAIA). Some villagers burn it just to get rid of the piles around their houses (Kahfi).`,
+      `Bangun is a small village in Mojokerto Regency (Kahfi). Not long ago, people here worked in rice and corn fields. Today, many of them have turned to waste work instead (GAIA). For many families, sorting plastic has become a small home business. The village did not choose to become a dumping ground. The waste simply arrived, and people found a way to live with it.`
+    ]
+  },
+  {
+    id: "D", short: "D", label: "Tofu Factory",
+    title: "Stop D: The Tofu Factory",
+    back: `The furnaces burn imported plastic. A truckload of plastic costs about $13. The same amount of wood costs $130 (Neilson).`,
+    text: [
+      `In the nearby village of Tropodo, about 60 tofu factories burn plastic every day to fuel their boilers and fryers. Together they make about 60 tonnes of tofu, which is sold across the region, including the big city of Surabaya (Neilson). Burning waste in the open is illegal in Indonesia, but it is still common. One owner said a truckload of imported plastic costs about $13, while the same amount of wood costs $130 (Neilson). For these factories, plastic is simply the cheaper choice compared to wood.`,
+      `Tofu is not just a product here. It is one of the few cheap sources of protein in Indonesia (Kahfi). The average Indonesian eats about 8 kg of tofu every year (Neilson). The tofu factories are also a major employer in Tropodo (Paddock, "To Make This Tofu"). So the smoke is tied to food, jobs, and daily life at the same time.`,
+      `When the Guardian asked about the health risks, one worker said they all smoked cigarettes anyway, "and none of us have got sick" (Neilson). From the outside, this can look like strength. People keep working "despite the odds." But in class, we read Resnick's work on Romani street sweepers in Bulgaria. She shows that calling poor people "resilient" can make their hard conditions seem natural. The sweepers called it "getting used to it," and getting used to it takes a lot of daily work (Resnick). The workers in Tropodo are not naturally tougher than other people. They get used to the smoke because they have no other choice. Calling them "resilient" lets the rest of us stop asking why they have to be.`
+    ]
+  },
+  {
+    id: "E", short: "E", label: "Body",
+    title: "Stop E: The Body",
+    back: `Eggs near the tofu factories had dioxin levels 70 times higher than the European safe limit (IPEN). Tofu from a nearby market had microplastics (Neilson).`,
+    text: [
+      `The smoke from burning plastic does not stay in the air. It goes into the soil, the water, and the food. In 2019, researchers tested eggs from free-range chickens near the tofu factories in Tropodo. The eggs had dioxin levels 70 times higher than the European safe limit (IPEN). Dioxin is a chemical that can cause cancer. They also found other banned toxic chemicals in the eggs (IPEN). A 2024 study found that eating just half an egg from this area would exceed the safe daily dioxin level by 48 times (Neilson). The tofu is not safe either. The local group Ecoton found microplastics in tofu sold at a market near Tropodo (Neilson). Experts say burning plastic also raises the risk of breathing problems and long-term illness (Neilson). Workers in the tofu factories breathe this smoke almost every day (Kahfi).`,
+      `Plastic also hurts people in slower ways. Plastic in the ocean breaks down into microplastics under UV light. These tiny pieces move through the whole food chain and end up in our bodies. Plastic buried in the ground also damages the soil.`,
+      `In class, we read Agard-Jones's "Bodies in the System." It shows that toxic chemicals do not affect everyone equally. Some bodies carry much more of the burden than others. In East Java, the people who made the least plastic waste are the ones eating it.`,
+      `This harm is slow. It is not one accident. Ash falls on the ground, chickens eat from the ground, and people eat the eggs, day after day. In class, we read Nading's work on kidney disease among sugar cane workers in Nicaragua. The company treated toxic exposure as single events, not as a slow disaster that seeps into the land and the people living nearby (Nading). Something similar happened here. After the IPEN report came out, the Indonesian government questioned the study and let the plastic burning continue (Paddock, "Indonesia Lets"). The local government even started a campaign telling people to keep eating tofu and eggs (Riyanto). The paper mills that supply the plastic did not answer the Guardian's questions (Neilson). This is plausible deniability. By doubting the evidence and staying silent, no one has to take responsibility.`
+    ]
+  }
+];
+
+
+/* =====================================================================
+   SCROLL FEEL —— Journey 手感（可以直接改这些数字，保存后刷新浏览器即可）
+   ===================================================================== */
+const START_MS = 1200;      // 点 Start 后滑到 Origin 用的时间（毫秒）
+const QUIET_MS = 150;       // 滚轮停下这么久（毫秒）= 这次滑动和惯性结束了
+const FLICK_SPEED = 0.6;    // 手机：手指快速一扫超过这个速度（像素/毫秒）也算"去下一站"
+
+// 速度上限：画面和红点每一帧最多移动多少像素（1 帧约 1/60 秒）。
+// 调小 → 移动更慢更平稳；调大 → 更快。14 ≈ 每秒 840 像素。
+const MAX_FOLLOW_SPEED = 14;
+
+// ① 阻力强度（0 到 0.9）：刚离开站点时，画面比手指少走多少。
+// 0 = 没有阻力，完全跟手；0.6 = 一开始只走手指的 40%，越往外拉越跟手；
+// 调大 → 更"黏"、更难拉开；调小 → 更轻松。
+const RESIST = 0.6;
+
+// ② 被吸过去的临界点：画面移动超过两站距离的这个比例，就会被下一站自动吸过去。
+// 0.35 = 35%。调小 → 更容易被吸走；调大 → 要拉得更远才会被吸走（不到就弹回）。
+const CAPTURE_POINT = 0.35;
+
+// 被下一站吸过去时的加速度（像素/帧²）：越接近下一站越快，但不会超过速度上限。
+// 调大 → 吸得更急、更快到站；调小 → 起步更慢、更从容。
+const MAGNET_ACCEL = 0.35;
+
+// ③ 到站回弹幅度（像素）：到站时稍微冲过站点这么多，再轻轻弹回。
+// 0 = 不回弹，直接停住；6 左右 = 轻轻"咔哒"一下；调大 → 回弹更明显（建议不超过 15）。
+const SNAP_BOUNCE = 6;
+
+const BACK_MS = 420;        // 没拉过临界点就松手时，橡皮筋弹回原站用的时间（毫秒）
+
+
+/* =====================================================================
+   CODE BELOW (you normally don't need to change anything here)
+   ===================================================================== */
+const SVGNS = "http://www.w3.org/2000/svg";
+const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const $ = (id) => document.getElementById(id);
+const journey = $("journey"), routeSvg = $("routeSvg"), arrow = $("nextArrow");
+const firstChapter = $("s6");
+const LAST = STOPS.length - 1;   // index of Stop E; LAST + 1 means "Section 6 and below"
+
+const FLIP_MS = 700;     // card flip (matches the CSS .card-inner transition)
+const GROW_MS = 700;     // color block grows to full screen / shrinks back
+const FADE_MS = 350;     // detail text fades out before shrinking
+const CARD_RADIUS = 16;  // card corner radius (matches the CSS)
+
+let traveler, routePath, routeLayer, markLayer;
+
+const ease = p => (p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
+
+function svgEl(tag, attrs) {
+  const el = document.createElementNS(SVGNS, tag);
+  for (const k in attrs) el.setAttribute(k, attrs[k]);
+  return el;
+}
+
+/* a marker: image if set in ART, otherwise a gray circle */
+function makeMarker(src, r, imgSize) {
+  const g = svgEl("g", { class: "mark" });
+  if (src) g.appendChild(svgEl("image", { href: src, width: imgSize, height: imgSize, x: -imgSize / 2, y: -imgSize / 2 }));
+  else g.appendChild(svgEl("circle", { class: "stop-dot", cx: 0, cy: 0, r }));
+  return g;
+}
+function makeTraveler(r, imgSize) {
+  const g = svgEl("g", { class: "traveler" });
+  if (ART.traveler) g.appendChild(svgEl("image", { href: ART.traveler, width: imgSize, height: imgSize, x: -imgSize / 2, y: -imgSize / 2 }));
+  else g.appendChild(svgEl("circle", { cx: 0, cy: 0, r, fill: "var(--red)" }));
+  return g;
+}
+
+/* ---------- Build the page parts from STOPS ---------- */
+function buildJourney() {
+  routeLayer = svgEl("g", {});
+  markLayer = svgEl("g", {});
+  routeSvg.append(routeLayer, markLayer);
+
+  STOPS.forEach((s) => {
+    const sec = document.createElement("section");
+    sec.className = "stop";
+    sec.id = "stop-" + s.id;
+    const inner = document.createElement("div");
+    inner.className = "stop-inner";
+    const hasCard = s.id in CARD_FRONT;
+
+    if (hasCard) {
+      // Stops A–E: only a card beside the marker
+      const stage = document.createElement("div");
+      stage.className = "stage card-only";
+      const col = document.createElement("div");
+      col.className = "card-col reveal";
+      col.style.setProperty("--i", 1);
+      const card = document.createElement("div");
+      card.className = "card";
+      card.tabIndex = 0;
+      card.setAttribute("role", "button");
+      card.setAttribute("aria-label", s.title);
+      card.style.setProperty("--c", CARD_COLOR[s.id]);
+      card.innerHTML =
+        '<div class="card-inner">' +
+          '<div class="face front"><span class="front-text"></span><span class="flip-hint" aria-hidden="true" data-ui="flip">Flip ↻</span></div>' +
+          '<div class="face back"></div>' +
+        '</div>';
+      card.querySelector(".front-text").textContent = CARD_FRONT[s.id];
+      card.addEventListener("click", () => openDetail(s));
+      card.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDetail(s); }
+      });
+      col.appendChild(card);
+      stage.appendChild(col);
+      inner.appendChild(stage);
+      s.card = card;
+    } else {
+      // Origin: title and text
+      const h2 = document.createElement("h2");
+      h2.className = "reveal";
+      h2.style.setProperty("--i", 1);
+      h2.textContent = s.title;
+      inner.appendChild(h2);
+      const textCol = document.createElement("div");
+      textCol.className = "text-col reveal";
+      textCol.style.setProperty("--i", 2);
+      textCol.style.maxWidth = "680px";
+      s.text.forEach(t => {
+        const p = document.createElement("p");
+        p.textContent = t;
+        textCol.appendChild(p);
+      });
+      inner.appendChild(textCol);
+    }
+
+    sec.appendChild(inner);
+    journey.appendChild(sec);
+    s.anchor = inner;
+    s.section = sec;
+    s.mark = makeMarker(ART[s.id], 14, ART_SIZE.stop);
+    markLayer.appendChild(s.mark);
+  });
+
+  traveler = makeTraveler(10, ART_SIZE.traveler);
+  markLayer.appendChild(traveler);
+}
+
+/* ---------- Measure the page, place the stops, draw the route ---------- */
+const clampN = (v, a, b) => Math.min(b, Math.max(a, v));
+let VW = window.innerWidth;
+let routeLen = 0;
+
+/* smooth curve through the route points (Catmull-Rom → cubic Bézier) */
+function smoothPath(pts) {
+  let d = `M ${pts[0].x} ${pts[0].y}`;
+  const prefixes = [d];          // prefixes[k] = the route from the start up to pts[k]
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+    const c1x = p1.x + (p2.x - p0.x) / 6, c1y = p1.y + (p2.y - p0.y) / 6;
+    const c2x = p2.x - (p3.x - p1.x) / 6, c2y = p2.y - (p3.y - p1.y) / 6;
+    d += ` C ${c1x} ${c1y}, ${c2x} ${c2y}, ${p2.x} ${p2.y}`;
+    prefixes.push(d);
+  }
+  return { d, prefixes };
+}
+
+function layout() {
+  const small = VW <= 640;                                   // phone layout
+  const sc = small ? PHONE_SCALE : 1;
+  const css = getComputedStyle(document.documentElement);
+  const gap = parseFloat(css.getPropertyValue("--mark-gap")) || 114;   // dot center → card
+  const cardW = parseFloat(css.getPropertyValue("--card-w")) || 280;
+  const dotR = small ? 10.5 : 14;
+  const margin = 16;
+
+  // 1. the route
+  const pts = ROUTE.map(p => ({ x: p.x * sc, y: p.y * sc, stop: p.stop, side: p.side }));
+  const route = smoothPath(pts);
+  const xs = pts.map(p => p.x), ys = pts.map(p => p.y), pad = 300;
+  const minX = Math.min(...xs) - pad, minY = Math.min(...ys) - pad;
+  const w = Math.max(...xs) - minX + pad, h = Math.max(...ys) - minY + pad;
+  Object.assign(routeSvg.style, { left: minX + "px", top: minY + "px" });
+  routeSvg.setAttribute("width", w);
+  routeSvg.setAttribute("height", h);
+  routeSvg.setAttribute("viewBox", `${minX} ${minY} ${w} ${h}`);
+
+  routeLayer.innerHTML = "";
+  routePath = svgEl("path", { class: "route", d: route.d });
+  routeLayer.appendChild(routePath);
+  routeLen = routePath.getTotalLength();
+
+  // 2. stops: where they are, and how far along the route
+  const probe = svgEl("path", { d: route.d, fill: "none", stroke: "none" });
+  routeLayer.appendChild(probe);
+  STOPS.forEach((s) => {
+    const k = pts.findIndex(p => p.stop === s.id);
+    s.mx = pts[k].x;
+    s.my = pts[k].y;
+    probe.setAttribute("d", route.prefixes[k]);
+    s.len = k === 0 ? 0 : probe.getTotalLength();
+    s.mark.setAttribute("transform", `translate(${s.mx} ${s.my}) scale(${small ? .75 : 1})`);
+  });
+  routeLayer.removeChild(probe);
+
+  // 3. cards: on the side that keeps the route clear
+  const samp = [];
+  for (let l = 0; l <= routeLen; l += 8) samp.push(routePath.getPointAtLength(l));
+  STOPS.forEach(s => placeContent(s, { small, gap, cardW, dotR, margin, samp }));
+
+  traveler.dataset.scale = small ? .75 : 1;
+  update();
+}
+
+function placeContent(s, o) {
+  const { small, gap, cardW, dotR, margin, samp } = o;
+  const inner = s.anchor, mx = s.mx, my = s.my;
+  const rectFor = (side, w, h) => {
+    if (side === "right") return { left: mx + gap, top: my - h / 2 };
+    if (side === "left") return { left: mx - gap - w, top: my - h / 2 };
+    if (side === "below") return { left: mx - w / 2, top: my + dotR + (s.card ? 28 : 26) };
+    return { left: mx - w / 2, top: my - dotR - 28 - h };                       // above
+  };
+  // how many bits of route a box would cover (ignoring the route right at the dot)
+  const hits = (r, w, h) => samp.filter(p =>
+    Math.hypot(p.x - mx, p.y - my) > 40 &&
+    p.x > r.left - 24 && p.x < r.left + w + 24 && p.y > r.top - 24 && p.y < r.top + h + 24).length;
+
+  const width = s.card ? Math.min(cardW, VW - 2 * margin) : Math.min(560, VW - 2 * margin);
+  inner.style.width = width + "px";
+  const height = inner.offsetHeight;
+
+  let side = "below";                                   // Origin: text under the dot
+  if (s.card) {
+    const cands = small ? ["below", "above"] : ["right", "left"];
+    const cfg = ROUTE.find(p => p.stop === s.id) || {};
+    if (cfg.side && cands.includes(cfg.side)) side = cfg.side;
+    else {
+      const n = cands.map(c => hits(rectFor(c, width, height), width, height));
+      if (n[0] !== n[1]) side = n[0] < n[1] ? cands[0] : cands[1];
+      else {
+        // tie: put the card on the side the route around this stop is NOT on
+        const near = samp.filter(p => Math.hypot(p.x - mx, p.y - my) < 350);
+        const ax = near.reduce((a, p) => a + p.x - mx, 0), ay = near.reduce((a, p) => a + p.y - my, 0);
+        side = small ? (ay > 0 ? "above" : "below") : (ax > 0 ? "left" : "right");
+      }
+    }
+  }
+  const r = rectFor(side, width, height);
+  inner.style.left = r.left + "px";
+  inner.style.top = r.top + "px";
+  s.section.dataset.enter = side;                       // which way the card slides in (see CSS)
+  s.overlap = hits(r, width, height);                   // (0 = the card doesn't cover the route)
+
+  // framing at this stop: nudge the camera a little toward the dot + card group,
+  // and as much more as needed to keep the whole group on screen
+  const gl = Math.min(-dotR, r.left - mx), gr = Math.max(dotR, r.left - mx + width);
+  const gt = Math.min(-dotR, r.top - my), gb = Math.max(dotR, r.top - my + height);
+  const fx = clampN((gl + gr) / 2 * FRAME_SHIFT, gr - (VW / 2 - margin), gl + (VW / 2 - margin));
+  const fy = clampN((gt + gb) / 2 * FRAME_SHIFT, gb - (VH / 2 - margin), gt + (VH / 2 - margin));
+  s.frame = { x: fx, y: fy };
+}
+
+/* =====================================================================
+   MAGNET —— the ONE swipe engine of the site (shared code)
+   ---------------------------------------------------------------------
+   Both the Journey and the sections (Section 6 → References) are moved
+   by this same engine. Each part only describes itself as a "track":
+
+     track.count       how many resting points ("units") it has
+     track.zs(u)       top of unit u's resting zone (position in px)
+     track.ze(u)       bottom of that zone (= zs for a single point;
+                       bigger for a long section you can read inside)
+     track.draw(pos)   draw the picture for position pos — EVERY FRAME
+     track.arrive(u)   the camera has settled in unit u (show content)
+     track.leave()     the camera is leaving (hide content)
+
+   The feel (identical everywhere):
+     read   — inside a long unit: free, no resistance
+     drag   — past the edge: follows the swipe live, with RESIST,
+              never faster than MAX_FOLLOW_SPEED
+     pull   — past CAPTURE_POINT: the next unit pulls you in (MAGNET_ACCEL)
+     settle — ease-out with a tiny SNAP_BOUNCE
+     back   — let go too early: rubber-band back
+   One swipe reaches at most the neighbouring unit; the rest of that
+   swipe (momentum) is ignored until the wheel is quiet for QUIET_MS.
+   ===================================================================== */
+function createMagnet(track) {
+  const m = { idx: 0, pos: 0, phase: "rest" };
+  const FREE = ["rest", "read", "coast", "drag"];
+  let R = 0, anchor = 0, target = 0, targetPos = 0, vel = 0, lastStep = 0;
+  let readT = 0, coastV = 0, anim = null;
+  let hold = false, lastWheel = 0, releaseTimer = null, bigWheel = false;
+  let rafId = null, lastFrame = 0;
+  const easeOut = t => 1 - Math.pow(1 - t, 3);
+  const lastU = () => track.count - 1;
+  const zs = u => track.zs(u), ze = u => track.ze(u);
+
+  m.moving = () => !FREE.includes(m.phase);           // input is ignored while true
+  m.zs = zs; m.ze = ze; m.lastUnit = lastU;
+  m.onChange = () => {};
+  m.redraw = () => track.draw(m.pos);
+
+  const edge = dir => (dir > 0 ? ze(m.idx) : zs(m.idx));
+  const arrivePos = (u, dir) => (dir > 0 ? zs(u) : ze(u));   // down → its top, up → its bottom
+  function span(dir) {                                 // distance to the neighbouring unit (0 = none)
+    const n = m.idx + dir;
+    if (!dir || n < 0 || n > lastU()) return 0;
+    return Math.abs(arrivePos(n, dir) - edge(dir));
+  }
+  function resist(x) {                                 // 0…1 pulled → 0…1 moved (held at first, easier further out)
+    x = Math.min(1, Math.max(0, x));
+    return x * (1 - RESIST * (1 - x));
+  }
+  function dragOffset() {
+    const dir = Math.sign(R), sp = span(dir);
+    return dir && sp ? dir * sp * resist(Math.abs(R) / sp) : 0;
+  }
+
+  /* ---------- one frame ---------- */
+  function ensureLoop() { if (!rafId) { lastFrame = 0; rafId = requestAnimationFrame(tick); } }
+  function tick(now) {
+    rafId = null;
+    const f = lastFrame ? Math.min(3, (now - lastFrame) / (1000 / 60)) : 1;
+    lastFrame = now;
+    if (m.phase === "read") {
+      const d = readT - m.pos;
+      if (Math.abs(d) < 0.5 || REDUCED) { m.pos = readT; m.phase = "rest"; }
+      else m.pos += d * Math.min(1, 0.25 * f);
+      m.redraw(); m.onChange();
+    } else if (m.phase === "coast") {
+      coastV *= Math.pow(0.95, f);
+      m.pos = readT = clampN(m.pos + coastV * f, zs(m.idx), ze(m.idx));
+      m.redraw(); m.onChange();
+      if (Math.abs(coastV) < 0.3 || m.pos <= zs(m.idx) || m.pos >= ze(m.idx)) m.phase = "rest";
+    } else if (m.phase === "drag") {
+      // ① follow the swipe live, with resistance and the speed limit
+      const goal = anchor + dragOffset();
+      const step = clampN(goal - m.pos, -MAX_FOLLOW_SPEED * f, MAX_FOLLOW_SPEED * f);
+      m.pos += step;
+      lastStep = Math.abs(step) / f;
+      m.redraw();
+      const d = m.pos - anchor, dir = Math.sign(d), sp = span(dir);
+      if (sp && Math.abs(d) >= CAPTURE_POINT * sp) startPull(m.idx + dir, lastStep);   // ② captured
+    } else if (m.phase === "pull") {
+      // ② the next unit pulls: accelerate, never above the speed limit
+      vel = Math.min(MAX_FOLLOW_SPEED, vel + MAGNET_ACCEL * f);
+      const rem = targetPos - m.pos;
+      if (Math.abs(rem) <= Math.max(18, vel * 3)) startSettle();
+      else { m.pos += Math.sign(rem) * vel * f; m.redraw(); }
+    }
+    if (anim) {
+      const t = Math.min(1, (now - anim.t0) / anim.ms);
+      m.pos = anim.from + (anim.to - anim.from) * anim.ease(t);
+      m.redraw();
+      if (t >= 1) { const next = anim.next; anim = null; next(); }
+    }
+    if (m.phase !== "rest") rafId = requestAnimationFrame(tick);
+  }
+  function play(to, ms, easeFn, next) {
+    anim = { from: m.pos, to, ms: REDUCED ? 1 : Math.max(1, ms), ease: easeFn, t0: performance.now(), next };
+    ensureLoop();
+  }
+
+  /* ---------- phases ---------- */
+  function startPull(i, v0) {
+    clearTimeout(releaseTimer);
+    i = clampN(i, 0, lastU());
+    const dir = Math.sign(i - m.idx) || 1;
+    m.phase = "pull";
+    target = i;
+    targetPos = arrivePos(i, dir);
+    vel = Math.max(0.5, v0 || 0);
+    R = 0;
+    hold = true;                                       // rest of this swipe (momentum) ignored
+    track.leave();
+    ensureLoop();
+  }
+  function startSettle() {
+    // ③ click into place: ease-out a tiny bit past, then back
+    m.phase = "settle";
+    const to = targetPos, dir = Math.sign(to - m.pos) || 1;
+    const dist = Math.abs(to - m.pos) + SNAP_BOUNCE;
+    const ms = Math.min(420, Math.max(140, 3 * dist / Math.max(vel, 1) * (1000 / 60)));
+    const i = target;
+    if (SNAP_BOUNCE > 0 && !REDUCED) play(to + dir * SNAP_BOUNCE, ms, easeOut, () => play(to, 170, ease, () => commit(i, to)));
+    else play(to, ms, easeOut, () => commit(i, to));
+  }
+  function startBack() {
+    clearTimeout(releaseTimer);
+    m.phase = "back";
+    R = 0;
+    play(anchor, BACK_MS, easeOut, () => commit(m.idx, anchor));
+  }
+  function commit(i, pos) {
+    clearTimeout(releaseTimer);
+    anim = null;
+    m.phase = "rest";
+    m.idx = i;
+    m.pos = readT = pos;
+    R = 0;
+    hold = true;                                       // leftover momentum is ignored
+    bigWheel = false;
+    m.redraw();
+    track.arrive(i);                                   // content fades in only after arriving
+    m.onChange();
+  }
+
+  /* ---------- what the input handlers call ---------- */
+  /* dy > 0 = forward. Inside a long unit: free reading; past its edge: the magnet. */
+  m.input = function (dy) {
+    if (m.moving() || !dy) return;
+    if (m.phase === "coast") m.phase = "rest";
+    const a = zs(m.idx), b = ze(m.idx);
+    if (m.phase === "drag") {
+      const nr = R + dy;
+      if (b > a && R !== 0 && Math.sign(nr) !== Math.sign(R)) {   // came back inside the long unit
+        R = 0; m.phase = "read"; readT = clampN(anchor + nr, a, b); ensureLoop(); return;
+      }
+      R = clampN(nr, -span(-1), span(1));             // never past the neighbouring unit
+      ensureLoop();
+      return;
+    }
+    const nt = (m.phase === "read" ? readT : m.pos) + dy;
+    if (nt >= a && nt <= b) {                          // free reading
+      readT = nt;
+      if (Math.abs(readT - m.pos) > 0.5) { m.phase = "read"; ensureLoop(); }
+      return;
+    }
+    const e = nt > b ? b : a;                          // reached the edge: the magnet takes over
+    readT = e;
+    m.phase = "drag";
+    anchor = e;
+    R = clampN(nt - e, -span(-1), span(1));
+    ensureLoop();
+  };
+  /* finger reading: follow 1:1 with no lag */
+  m.snapRead = function () {
+    if (m.phase === "read") { m.pos = readT; m.phase = "rest"; m.redraw(); m.onChange(); }
+  };
+  m.readBy = function (d) {
+    if (m.moving() || m.phase === "drag") return;
+    readT = clampN((m.phase === "read" ? readT : m.pos) + d, zs(m.idx), ze(m.idx));
+    m.phase = "read";
+    ensureLoop();
+  };
+  m.release = function (flick = false) {
+    if (m.phase !== "drag") return;
+    const off = dragOffset(), d = m.pos - anchor, dir = Math.sign(off || d), sp = span(dir);
+    const go = sp && (Math.abs(d) >= CAPTURE_POINT * sp || Math.abs(off) >= CAPTURE_POINT * sp || bigWheel || flick);
+    bigWheel = false;
+    if (go) startPull(m.idx + dir, lastStep);
+    else startBack();
+  };
+  m.stepTo = function (i) {                            // keyboard / buttons: pulled from a standstill
+    if (m.moving() || m.phase === "drag") return;
+    i = clampN(i, 0, lastU());
+    if (i !== m.idx) startPull(i, 0);
+  };
+  /* mouse wheel / trackpad: notch = one "click" of a mouse wheel */
+  m.wheel = function (dy, notch) {
+    const now = performance.now(), gap = now - lastWheel;
+    lastWheel = now;
+    if (m.moving()) { hold = true; return; }           // being pulled / settling: ignore
+    if (hold) {
+      if (gap < QUIET_MS) return;                      // still the same swipe's momentum
+      hold = false;
+    }
+    m.input(dy);
+    if (m.phase === "drag" && notch) bigWheel = true;
+    clearTimeout(releaseTimer);
+    releaseTimer = setTimeout(() => m.release(), QUIET_MS);   // no wheel for 150ms = let go
+  };
+  m.touchStart = function () { if (m.phase === "coast") m.phase = "rest"; };
+  m.touchEnd = function (v) {                          // v = finger speed (px per ms, + = forward)
+    if (m.phase === "drag") m.release(Math.abs(v) > FLICK_SPEED && Math.abs(R) > 30);
+    else if (m.phase === "rest" && ze(m.idx) > zs(m.idx) && Math.abs(v) > 0.2) {
+      coastV = v * (1000 / 60); m.phase = "coast"; ensureLoop();      // reading flick
+    }
+  };
+  /* place the camera directly (Start screen, resizing) */
+  m.settleAt = function (i, pos) { commit(i, pos); };
+  m.setBusy = function (on) { m.phase = on ? "glide" : "rest"; };
+  m.refit = function () {
+    if (m.phase === "rest" || m.phase === "read") {
+      m.pos = readT = clampN(m.pos, zs(m.idx), ze(m.idx));
+      m.phase = "rest";
+    }
+    m.redraw();
+  };
+  /* glide straight to unit i (the section navigation): ease in-out, then settle on its top */
+  m.jumpTo = function (i) {
+    if (m.moving() || m.phase === "drag") return;
+    i = clampN(i, 0, lastU());
+    const to = zs(i), dist = Math.abs(to - m.pos);
+    if (i === m.idx && dist < 1) return;
+    clearTimeout(releaseTimer);
+    R = 0;
+    hold = true;                                   // input is ignored until it has arrived
+    m.phase = "settle";
+    track.leave();
+    play(to, clampN(dist * 0.45, 600, 1400), ease, () => commit(i, to));
+  };
+  return m;
+}
+
+/* =====================================================================
+   THE TWO PARTS THAT USE THE MAGNET
+   ===================================================================== */
+const root = document.documentElement;
+const stage = $("stage"), world = $("world"), after = $("after"), opening = $("opening");
+const chapters = [...document.querySelectorAll(".chapter")];
+const FIRST_CH = STOPS.length;           // unit number of Section 6 on the joined track
+
+let introY = 0;         // Start screen: how far the map is still pushed down (VH → 0 while Start plays)
+let mode = "start";     // "start" | "journey"
+let VH = window.innerHeight;
+let shown = -1;         // which stop's card is showing (-1 = none)
+let chTop = [], chH = [];
+
+/* show one stop: marker lights up, then its card fades up (-1 = none) */
+let peekTimer = null, idleTimer = null;
+document.documentElement.style.setProperty("--hover-scale", HOVER_SCALE);
+
+/* the card turns ~20° and back, like peeking at its back */
+function peek(i) {
+  const s = STOPS[i];
+  if (!s || !s.card || REDUCED || shown !== i || openStop) return;
+  s.card.classList.remove("peek");
+  void s.card.offsetWidth;               // restart the animation if it is already there
+  s.card.classList.add("peek");
+  s.card.addEventListener("animationend", () => s.card.classList.remove("peek"), { once: true });
+}
+/* after PEEK_IDLE_SECONDS without any input, peek again — and keep doing it while still idle */
+function armIdlePeek() {
+  clearTimeout(idleTimer);
+  idleTimer = null;
+  const i = shown, s = STOPS[i];
+  if (!s || !s.card || REDUCED || openStop) return;
+  idleTimer = setTimeout(() => {
+    if (shown !== i || openStop) return;
+    peek(i);
+    armIdlePeek();
+  }, PEEK_IDLE_SECONDS * 1000);
+}
+function stopIdlePeek() { clearTimeout(idleTimer); idleTimer = null; }
+// any input restarts the idle countdown
+["wheel", "pointermove", "pointerdown", "keydown", "touchstart"].forEach(ev =>
+  window.addEventListener(ev, () => { if (idleTimer) armIdlePeek(); }, { passive: true }));
+function showStopContent(i) {
+  if (i === shown) return;
+  shown = i;
+  STOPS.forEach((s, k) => {
+    s.section.classList.toggle("in", k === i);
+    s.mark.classList.toggle("lit", k === i);
+  });
+  // every time a card appears: once it has faded in, it peeks at its back; then the idle countdown starts
+  clearTimeout(peekTimer);
+  stopIdlePeek();
+  const s = STOPS[i];
+  if (s && s.card && !REDUCED) {
+    peekTimer = setTimeout(() => {
+      if (shown !== i || openStop) return;
+      peek(i);
+      armIdlePeek();
+    }, 1000);
+  }
+}
+
+/* ① JOURNEY: a position = how far along the red dot's route.
+      Drawing moves the map so the dot stays in the middle. */
+const journeyTrack = {
+  count: STOPS.length,
+  zs: u => STOPS[u].len || 0,
+  ze: u => STOPS[u].len || 0,
+  draw(pos, slide) {
+    if (!routePath) return;
+    const pt = routePath.getPointAtLength(clampN(pos, 0, routeLen));
+    let fx = 0, fy = 0;
+    for (const s of STOPS) {                           // near a stop: frame the dot + card a little
+      const d = Math.abs(pos - s.len);
+      if (d < FRAME_RANGE && s.frame) {
+        const t = 1 - d / FRAME_RANGE, k = t * t * (3 - 2 * t);
+        fx = s.frame.x * k; fy = s.frame.y * k;
+        break;
+      }
+    }
+    world.style.transform = `translate3d(${VW / 2 - pt.x - fx}px, ${VH / 2 - pt.y - fy + introY}px, 0)`;
+    traveler.setAttribute("transform", `translate(${pt.x} ${pt.y}) scale(${traveler.dataset.scale || 1})`);
+    opening.style.transform = `translate3d(0, ${introY - VH}px, 0)`;
+    opening.style.visibility = introY > 0 ? "visible" : "hidden";
+    stage.style.transform = slide ? `translate3d(0, ${-slide}px, 0)` : "";   // after Stop E the map slides up
+    stage.classList.toggle("away", slide >= VH);
+    if (shown >= 0 && Math.abs(pos - STOPS[shown].len) > 40) showStopContent(-1);   // card leaves with its stop
+  },
+  arrive: u => showStopContent(u),
+  leave: () => showStopContent(-1)
+};
+
+/* ② SECTIONS: a position = how far the column of sections has moved up.
+      Drawing moves the whole column; each section's top is a resting point,
+      and a long section is a zone you can read inside. */
+function measureChapters() {
+  chTop = chapters.map(c => c.offsetTop);
+  chH = chapters.map(c => c.offsetHeight);
+}
+const sectionsTrack = {
+  count: chapters.length,
+  zs: k => chTop[k] - chTop[0],
+  ze: k => chTop[k] - chTop[0] + Math.max(0, chH[k] - VH),
+  draw(pos) {
+    after.style.transform = `translate3d(0, ${-pos}px, 0)`;
+    updateSecNav(pos);
+  },
+  arrive: k => chapters.forEach((c, j) => c.classList.toggle("in", j === k)),   // title → paragraphs fade up
+  leave: () => chapters.forEach(c => c.classList.remove("in"))
+};
+
+/* ---------- right-side navigation: 5 dots, lines that fill as you read ---------- */
+const secNav = $("secNav");
+const secDots = [], secFills = [];
+function buildSecNav() {
+  chapters.forEach((c, k) => {
+    if (k > 0) {
+      const line = document.createElement("span");
+      line.className = "sec-line";
+      const fill = document.createElement("span");
+      fill.className = "sec-fill";
+      line.appendChild(fill);
+      secNav.appendChild(line);
+      secFills.push(fill);
+    }
+    const dot = document.createElement("button");
+    dot.type = "button";
+    dot.className = "sec-dot";
+    dot.innerHTML = '<span class="sec-tip"></span>';
+    dot.addEventListener("click", () => { if (mode === "journey") magnet.jumpTo(FIRST_CH + k); });
+    secNav.appendChild(dot);
+    secDots.push(dot);
+  });
+}
+/* titles next to the dots, in the current language */
+function secNavLabels() {
+  const T = I18N[lang];
+  ["s6", "s7", "s8", "note"].concat(["refs"]).forEach((id, k) => {
+    const label = id === "refs" ? t("references") : localTitle(T[id + ".title"]);
+    secDots[k].querySelector(".sec-tip").textContent = label;
+    secDots[k].setAttribute("aria-label", label);
+  });
+}
+/* pos = how far the sections column has moved (0 = top of Section 6) */
+let secOn = -1;
+function updateSecNav(pos) {
+  if (!secDots.length) return;
+  const n = chapters.length;
+  let cur = 0;
+  for (let k = 0; k < n; k++) if (pos >= sectionsTrack.zs(k) - VH / 2) cur = k;   // the part filling most of the screen
+  if (cur !== secOn) { secOn = cur; secDots.forEach((d, k) => d.classList.toggle("on", k === cur)); }
+  for (let k = 0; k < n - 1; k++) {
+    const a = sectionsTrack.zs(k), b = sectionsTrack.zs(k + 1);
+    secFills[k].style.transform = `scaleY(${clampN((pos - a) / (b - a), 0, 1).toFixed(3)})`;
+  }
+}
+
+/* color zones (colors: --bg, --dark-*, --paper-* at the top of the <style>) */
+const PAPER_FROM = chapters.findIndex(c => c.id === "note");   // the paper zone starts at the Author's Note
+let themeNow = "journey";
+function setTheme(name) {            // "journey" | "dark" | "paper"
+  if (name === themeNow) return;
+  themeNow = name;
+  root.classList.toggle("theme-dark", name === "dark");
+  root.classList.toggle("theme-paper", name === "paper");
+}
+
+/* join them: the sections start one screen after Stop E, so between the two
+   the map slides up while the column rises from below */
+function joinTracks(A, B) {
+  const endA = () => A.ze(A.count - 1), startB = () => endA() + VH;
+  return {
+    count: A.count + B.count,
+    zs: u => (u < A.count ? A.zs(u) : startB() + B.zs(u - A.count)),
+    ze: u => (u < A.count ? A.ze(u) : startB() + B.ze(u - A.count)),
+    draw(pos) {
+      A.draw(Math.min(pos, endA()), clampN(pos - endA(), 0, VH));
+      B.draw(pos - startB());
+      // colors: halfway into the next zone they fade over (both directions)
+      let theme = "journey";
+      if (pos - endA() > VH / 2) theme = "dark";                                  // Section 6, 7, 8
+      if (pos - startB() > B.zs(PAPER_FROM) - VH / 2) theme = "paper";            // Author's Note, References
+      setTheme(theme);
+      secNav.classList.toggle("show", theme !== "journey");          // right-side navigation only from Section 6 on
+    },
+    arrive(u) {
+      if (u < A.count) { B.leave(); A.arrive(u); }
+      else { A.leave(); B.arrive(u - A.count); }
+    },
+    leave() { A.leave(); B.leave(); }
+  };
+}
+
+const magnet = createMagnet(joinTracks(journeyTrack, sectionsTrack));
+magnet.onChange = () => updateArrows();
+function render() { magnet.redraw(); }
+function update() { render(); updateArrows(); }
+
+function startJourney() {
+  if (mode !== "start") return;
+  mode = "journey";
+  magnet.setBusy(true);                                // input ignored while the Start screen slides away
+  const from = introY, t0 = performance.now(), ms = REDUCED ? 1 : START_MS;
+  const step = (now) => {
+    const p = Math.min(1, (now - t0) / ms);
+    introY = from * (1 - ease(p));
+    render();
+    if (p < 1) requestAnimationFrame(step);
+    else { introY = 0; magnet.settleAt(0, 0); }
+  };
+  requestAnimationFrame(step);
+}
+
+/* =====================================================================
+   INPUT → MAGNET (wheel, touch, keyboard, buttons)
+   ===================================================================== */
+window.addEventListener("wheel", (e) => {
+  if (e.target.closest && e.target.closest("#detail, #sidebox")) return;   // those scroll on their own
+  e.preventDefault();                                  // the page itself never scrolls
+  if (openStop || mode === "start") return;
+  const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? VH : 1);
+  magnet.wheel(dy, e.deltaMode !== 0 || Math.abs(e.deltaY) >= 100);
+}, { passive: false });
+
+let tY = null, tPrev = 0, tLastT = 0, tVel = 0, tMode = null;
+window.addEventListener("touchstart", (e) => {
+  if (e.target.closest("#detail, #sidebox")) { tY = null; return; }
+  tY = tPrev = e.touches[0].clientY;
+  tLastT = performance.now();
+  tVel = 0; tMode = null;
+  magnet.touchStart();
+}, { passive: true });
+window.addEventListener("touchmove", (e) => {
+  if (tY === null || openStop) return;
+  e.preventDefault();
+  if (mode === "start") return;
+  const y = e.touches[0].clientY;
+  if (tMode === null) tMode = magnet.moving() ? "ignore" : "go";
+  if (tMode === "ignore" || magnet.moving()) { tMode = "ignore"; tPrev = y; return; }   // rest of this swipe ignored
+  const now = performance.now(), dy = tPrev - y;
+  tVel = dy / Math.max(1, now - tLastT);
+  tPrev = y; tLastT = now;
+  magnet.input(dy);
+  magnet.snapRead();                                   // reading follows the finger 1:1
+}, { passive: false });
+const touchEnd = () => {
+  if (tMode === "go") magnet.touchEnd(tVel);
+  tY = null; tMode = null;
+};
+window.addEventListener("touchend", touchEnd);
+window.addEventListener("touchcancel", touchEnd);
+
+const DOWN_KEYS = ["ArrowDown", "PageDown", " ", "Spacebar"];
+const UP_KEYS = ["ArrowUp", "PageUp"];
+const JUMP_KEYS = ["Home", "End"];
+/* one step forward/back: read inside a long section first, otherwise move one unit */
+function stepDir(dir, amount, repeat) {
+  if (mode === "start" || magnet.moving() || magnet.phase === "drag") return;
+  const a = magnet.zs(magnet.idx), b = magnet.ze(magnet.idx), pos = magnet.pos;
+  if (dir > 0 && pos < b - 1) { magnet.readBy(amount); return; }
+  if (dir < 0 && pos > a + 1) { magnet.readBy(-amount); return; }
+  if (repeat) return;                                  // holding a key stops at the edge
+  magnet.stepTo(magnet.idx + dir);
+}
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    if (openStop) closeDetail(); else closeSide();
+    return;
+  }
+  const k = e.key;
+  const dir = DOWN_KEYS.includes(k) ? 1 : UP_KEYS.includes(k) ? -1 : JUMP_KEYS.includes(k) ? 0 : null;
+  if (dir === null || openStop) return;
+  if (e.target.closest("input, textarea, select, [contenteditable], #sidebox")) return;
+  if (k === " " && e.target.closest("button, [role=button]")) return;   // Space presses buttons
+  e.preventDefault();
+  if (mode === "start" || magnet.moving() || magnet.phase === "drag") return;
+  if (dir === 0) {
+    const a = magnet.zs(magnet.idx), b = magnet.ze(magnet.idx);
+    magnet.readBy((k === "Home" ? a : b) - magnet.pos);
+    return;
+  }
+  stepDir(dir, k.startsWith("Arrow") ? 80 : VH * 0.85, e.repeat);
+});
+
+/* ↓ and ↑ buttons (bottom-right) */
+const upArrow = $("prevArrow");
+function updateArrows() {
+  const last = magnet.lastUnit();
+  const atEnd = magnet.idx === last && magnet.pos >= magnet.ze(last) - 1;
+  const atStart = magnet.idx === 0 && magnet.pos <= magnet.zs(0) + 1;
+  arrow.classList.toggle("hidden", mode === "start" || atEnd);
+  upArrow.classList.toggle("hidden", mode === "start" || atStart);
+}
+const updateArrow = updateArrows;
+arrow.addEventListener("click", () => {
+  if (mode === "start") return startJourney();
+  stepDir(1, VH * 0.85, false);
+});
+upArrow.addEventListener("click", () => stepDir(-1, VH * 0.85, false));
+
+/* "Back to top" at the end of References: fade out, reset to the Start screen, fade in */
+function backToTop() {
+  if (mode !== "journey" || magnet.moving() || magnet.phase === "drag") return;
+  magnet.setBusy(true);                                // no input while fading
+  document.body.classList.add("fading");
+  setTimeout(() => {
+    mode = "start";
+    introY = VH;                                       // Start screen covers the map again
+    magnet.settleAt(0, 0);                             // camera back at Origin, behind the Start screen
+    showStopContent(-1);
+    chapters.forEach(c => c.classList.remove("in"));
+    render();
+    updateArrows();
+    document.body.classList.remove("fading");
+    $("startBtn").focus({ preventScroll: true });
+  }, REDUCED ? 0 : 480);
+}
+$("toTopBtn").addEventListener("click", backToTop);
+
+/* ---------- Size ---------- */
+function setSizes() {
+  VH = stage.clientHeight || window.innerHeight;
+  VW = stage.clientWidth || window.innerWidth;
+  root.style.setProperty("--vh", VH + "px");
+}
+function refit() {
+  measureChapters();
+  magnet.refit();
+  updateArrows();
+}
+window.addEventListener("resize", () => {
+  setSizes();
+  if (mode === "start") introY = VH;
+  layout();
+  refit();
+});
+if ("ResizeObserver" in window) new ResizeObserver(() => refit()).observe(after);
+
+/* stagger the line-by-line reveal inside each section (title, then paragraphs) */
+function setupChapterReveal() {
+  chapters.forEach(ch => {
+    ch.querySelectorAll(".reveal").forEach((el, i) => el.style.setProperty("--i", Math.min(i, 5)));
+  });
+}
+
+/* =====================================================================
+   STOP DETAIL VIEW
+   The color block starts exactly where the card is (same size, same
+   rounded corners) and grows to fill the screen (FLIP technique:
+   read the card's box with getBoundingClientRect, then animate transform).
+   ===================================================================== */
+const detail = $("detail"), detailBg = $("detailBg");
+const detailScroll = $("detailScroll"), detailBack = $("detailBack");
+let openStop = null, busy = false, bgAnim = null;
+const wait = (ms) => new Promise(r => setTimeout(r, REDUCED ? 0 : ms));
+
+/* keyframes from "card box" (t = 0) to "full screen" (t = 1).
+   Corners are corrected for the scale, so they look like 16px → 0px. */
+function growFrames(rect) {
+  const W = detail.clientWidth, H = detail.clientHeight;
+  const sx0 = rect.width / W, sy0 = rect.height / H;
+  const frames = [], N = 30;
+  for (let k = 0; k <= N; k++) {
+    const t = k / N, e = ease(t);
+    const sx = sx0 + (1 - sx0) * e, sy = sy0 + (1 - sy0) * e;
+    const tx = rect.left * (1 - e), ty = rect.top * (1 - e);
+    const r = CARD_RADIUS * (1 - e);
+    frames.push({
+      offset: t,
+      transform: `translate(${tx}px, ${ty}px) scale(${sx}, ${sy})`,
+      borderRadius: `${r / sx}px / ${r / sy}px`
+    });
+  }
+  return frames;
+}
+function playBg(frames) {
+  if (bgAnim) bgAnim.cancel();
+  bgAnim = detailBg.animate(frames, { duration: REDUCED ? 0 : GROW_MS, easing: "linear", fill: "forwards" });
+  return bgAnim.finished;
+}
+
+async function openDetail(s) {
+  if (busy || openStop || magnet.phase !== "rest" || mode !== "journey") return;
+  busy = true;
+  openStop = s;
+
+  // fill in this stop's content
+  $("detailTitle").textContent = s.title;
+  $("detailLead").textContent = s.back;
+  const box = $("detailText");
+  box.innerHTML = (CHARTS[s.id] ? CHARTS[s.id]() : "") + photoHTML(s.id, s.title);
+  s.text.forEach(t => {
+    const p = document.createElement("p");
+    p.textContent = t;
+    box.appendChild(p);
+  });
+  detail.style.setProperty("--c", CARD_COLOR[s.id]);
+  document.documentElement.classList.add("locked");   // page behind can't scroll
+
+  // 1. card flips to its colored back
+  stopIdlePeek();                          // no hints while the card is open
+  clearTimeout(peekTimer);
+  s.card.classList.remove("peek");
+  s.card.classList.add("flipped");
+  await wait(FLIP_MS);
+
+  // 2. color block grows from the card's box to the full screen
+  const frames = growFrames(s.card.getBoundingClientRect());
+  const done = playBg(frames);          // first frame = exactly on top of the card
+  detail.classList.add("open");
+  detail.setAttribute("aria-hidden", "false");
+  await done;
+
+  // 3. content fades in
+  detailScroll.scrollTop = 0;
+  detail.classList.add("show-content");
+  detailBack.focus({ preventScroll: true });
+  busy = false;
+}
+
+async function closeDetail() {
+  if (busy || !openStop) return;
+  busy = true;
+  const s = openStop;
+
+  // 1. text fades out
+  detail.classList.remove("show-content");
+  await wait(FADE_MS);
+
+  // 2. color block shrinks back to the card's box
+  const frames = growFrames(s.card.getBoundingClientRect())
+    .reverse()
+    .map(f => ({ ...f, offset: 1 - f.offset }));
+  await playBg(frames);
+  detail.classList.remove("open");
+  detail.setAttribute("aria-hidden", "true");
+  bgAnim.cancel();
+  bgAnim = null;
+  document.documentElement.classList.remove("locked");
+
+  // 3. card flips back to its front
+  s.card.classList.remove("flipped");
+  await wait(FLIP_MS);
+  s.card.focus({ preventScroll: true });
+  openStop = null;
+  busy = false;
+  armIdlePeek();                           // back on the stop: the idle hint can start again
+}
+detailBack.addEventListener("click", closeDetail);
+
+/* ---------- China's Story side box ---------- */
+const side = $("sidebox"), backdrop = $("backdrop"), chinaBtn = $("chinaBtn");
+function openSide() {
+  side.classList.add("open"); backdrop.classList.add("open");
+  side.setAttribute("aria-hidden", "false"); chinaBtn.setAttribute("aria-expanded", "true");
+}
+function closeSide() {
+  side.classList.remove("open"); backdrop.classList.remove("open");
+  side.setAttribute("aria-hidden", "true"); chinaBtn.setAttribute("aria-expanded", "false");
+}
+chinaBtn.addEventListener("click", openSide);
+$("closeSide").addEventListener("click", closeSide);
+backdrop.addEventListener("click", closeSide);
+
+/* ---------- Start ---------- */
+$("startBtn").addEventListener("click", startJourney);
+
+/* =====================================================================
+   LANGUAGE: EN / 中 (top-right button)
+   English is the default. A choice of 中文 is remembered in localStorage;
+   if that can't be read, the site falls back to English.
+   Switching only swaps the words — the page stays where it is.
+   ===================================================================== */
+const LANG_KEY = "plastic-site-lang";
+const langBtn = $("langToggle");
+function readSavedLang() {
+  try { return localStorage.getItem(LANG_KEY) === "zh" ? "zh" : "en"; } catch (e) { return "en"; }
+}
+function saveLang(v) {
+  try { localStorage.setItem(LANG_KEY, v); } catch (e) { /* private mode etc.: just don't remember */ }
+}
+function paragraphsInto(container, texts) {
+  texts.forEach(t => {
+    const p = document.createElement("p");
+    p.textContent = t;
+    container.appendChild(p);
+  });
+}
+function setLang(next, save = true) {
+  lang = next === "zh" ? "zh" : "en";
+  const T = I18N[lang];
+  root.lang = lang;
+
+  // 1. page text (Start screen, Sections 6–8, Author's Note, China's Story)
+  document.querySelectorAll("[data-i18n]").forEach(el => {
+    const key = el.dataset.i18n, m = key.match(/^(.*)\.p(\d+)$/);
+    const val = m ? T[m[1] + ".p"][+m[2]] : T[key];
+    if (val !== undefined) el.textContent = key.endsWith(".title") ? localTitle(val) : val;
+  });
+  document.title = T["opening.title"];
+
+  // 1b. labels, buttons, hints, aria-labels, and the charts / photos in the sections
+  applyUI();
+  secNavLabels();
+  fillSectionCharts();
+
+  // 2. the stops: titles, card faces, texts (Origin's text is on the map)
+  STOPS.forEach(s => {
+    s.title = localTitle(T[s.id + ".title"]);   // "Stop A: …" → "第一站：…" in Chinese
+    s.text = T[s.id + ".p"].slice();
+    if (s.card) {
+      s.back = T[s.id + ".back"];
+      s.card.querySelector(".front-text").textContent = (lang === "zh" ? CARD_FRONT_ZH : CARD_FRONT)[s.id];
+      s.card.setAttribute("aria-label", s.title);
+    } else {
+      const h = s.section.querySelector("h2"), col = s.section.querySelector(".text-col");
+      if (h) h.textContent = s.title;
+      if (col) { col.innerHTML = ""; paragraphsInto(col, s.text); }
+    }
+  });
+
+  // 3. a card view that is open right now
+  if (openStop) {
+    $("detailTitle").textContent = openStop.title;
+    $("detailLead").textContent = openStop.back;
+    const box = $("detailText");
+    box.innerHTML = (CHARTS[openStop.id] ? CHARTS[openStop.id]() : "") + photoHTML(openStop.id, openStop.title);
+    paragraphsInto(box, openStop.text);
+  }
+
+  // 4. the button
+  langBtn.querySelectorAll("[data-l]").forEach(sp => sp.classList.toggle("on", sp.dataset.l === lang));
+  langBtn.setAttribute("aria-label", lang === "zh" ? "Switch to English" : "切换到中文");
+  if (save) saveLang(lang);
+
+  // 5. text lengths changed: re-place Origin's text and re-measure the sections,
+  //    keeping the camera on the same stop / section
+  if (routePath) {
+    const keep = magnet.phase === "rest" ? magnet.pos - magnet.zs(magnet.idx) : null;   // how far into this part
+    layout();
+    refit();
+    if (keep !== null && mode === "journey") {
+      const top = magnet.zs(magnet.idx), bottom = magnet.ze(magnet.idx);
+      magnet.settleAt(magnet.idx, Math.min(bottom, Math.max(top, top + keep)));
+    }
+  }
+}
+/* switching with a short cross-fade: words fade out (0.25 s, drifting up a few px),
+   are swapped while invisible (so any change in height can't be seen), then fade back in.
+   Clicks during a switch are remembered, and the last one wins. */
+const LANG_FADE_MS = 250;
+let langSwitching = false, langWanted = null;
+function switchLang(next) {
+  if (REDUCED) { setLang(next); return; }
+  langWanted = next;
+  if (langSwitching) return;                 // already fading: the end of this switch picks up langWanted
+  langSwitching = true;
+  root.classList.add("lang-out");
+  setTimeout(() => {
+    setLang(langWanted);
+    langWanted = null;
+    void document.body.offsetWidth;          // let the new words be laid out while still invisible
+    root.classList.remove("lang-out");
+    setTimeout(() => {
+      langSwitching = false;
+      if (langWanted && langWanted !== lang) switchLang(langWanted);   // clicked again meanwhile
+      else langWanted = null;
+    }, LANG_FADE_MS);
+  }, LANG_FADE_MS);
+}
+langBtn.addEventListener("click", () => switchLang((langWanted || lang) === "en" ? "zh" : "en"));
+
+// always open on the Start screen (browsers otherwise restore the old scroll position)
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+window.scrollTo(0, 0);
+root.classList.add("journey-mode");   // the page itself doesn't scroll during Start + Journey
+
+buildJourney();
+buildSecNav();
+fillSectionCharts();
+setupChapterReveal();
+setSizes();
+introY = VH;                          // the Start screen covers the map
+measureChapters();
+layout();
+render();
+updateArrows();
+setLang(readSavedLang(), false);      // English unless 中文 was chosen before
+</script>
+</body>
+</html>

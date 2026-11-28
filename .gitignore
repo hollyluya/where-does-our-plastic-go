@@ -1,0 +1,11 @@
+# Files that are NOT part of the website (kept on this computer only)
+
+# old backup versions of the site
+index-v*.html
+
+# notes for the Claude assistant, and its settings
+CLAUDE.md
+.claude/
+
+# macOS system files
+.DS_Store
