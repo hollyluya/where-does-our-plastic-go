@@ -2132,46 +2132,21 @@ arrow.addEventListener("click", () => {
 upArrow.addEventListener("click", () => stepDir(-1, VH * 0.85, false));
 
 /* "Back to top" at the end of References: fade out, reset to the Start screen, fade in */
-/* put everything back exactly as when the page was first opened */
-function resetToStart() {
-  closeSide();
-  mode = "start";
-  root.classList.remove("locked", "lang-out");
-  root.classList.add("journey-mode");
-  window.scrollTo(0, 0);
-  if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
-  stage.classList.remove("away");
-  stage.style.transform = "";
-  setSizes();                                          // the phone's screen height may have changed meanwhile
-  measureChapters();
-  layout();
-  introY = VH;                                         // the Start screen covers the map again
-  magnet.settleAt(0, 0);                               // red dot + camera back at Origin, colors back to the Journey
-  applyZoneColors("journey");                          // colours + phone browser bars back to the Start screen
-  showStopContent(-1);                                 // nothing showing yet
-  chapters.forEach(c => c.classList.remove("in"));
-  render();
-  updateArrows();
-}
+/* "Back to top": fade to the Start screen colour, go to the very top, and reload the page,
+   so everything (including phone Safari's top / bottom bar colour) starts completely clean.
+   The chosen language is kept (it is saved in localStorage). */
 function backToTop() {
   if (mode !== "journey" || magnet.moving() || magnet.phase === "drag") return;
-  magnet.setBusy(true);                                // no input while fading
+  magnet.setBusy(true);                                // no input from here on
   const cover = $("fadeCover");
-  cover.style.backgroundColor = getComputedStyle(root).getPropertyValue(ZONE_BG_VAR[themeNow]).trim();
+  cover.style.backgroundColor = zoneBg("journey");     // fade into the Start screen's own colour
   cover.classList.add("show");
-  void cover.offsetWidth;                              // let it appear before it fades in
+  void cover.offsetWidth;
   cover.classList.add("on");
   setTimeout(() => {
-    resetToStart();
-    // take the cover out of the page completely, and clear its old (yellow / dark) colour
-    cover.classList.remove("on", "show");
-    cover.style.backgroundColor = "";
-    if (!REDUCED) opening.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 450, easing: "ease" });   // Start screen fades in
-    $("startBtn").focus({ preventScroll: true });
-    // everything is reset and the cover is gone: now make the Start screen colours a REAL change
-    // for the browser (html + body background + theme-color), and once more a moment later
-    refreshBars("journey");
-    setTimeout(() => { if (mode === "start") refreshBars("journey"); }, 500);
+    window.scrollTo(0, 0);
+    if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+    location.reload();
   }, REDUCED ? 0 : 480);
 }
 $("toTopBtn").addEventListener("click", backToTop);
