@@ -46,7 +46,8 @@
 
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--bg); color: var(--ink); }
-  html, body { transition: background-color var(--theme-time) ease, color var(--theme-time) ease; }
+  /* html / body background: set instantly by JS (applyZoneColors) — never faded, so phone Safari's
+     top and bottom bars always pick up the right colour */
   html { scrollbar-gutter: stable; }
   html.locked, html.locked body,
   html.journey-mode, html.journey-mode body { overflow: hidden; }   /* page can't scroll */
@@ -96,16 +97,15 @@
   .pill:hover { background: var(--card); }
   .refs .to-top { text-align: center; margin-top: 48px; }
   .refs .to-top .pill { padding: 8px 22px; font-size: 16px; }
-  .journey-stage, .after { transition: background-color var(--theme-time) ease, color var(--theme-time) ease; }
+  /* the map stage always keeps the Journey colour; the sections carry their own colours (below) */
   /* "Back to top": a full-screen cover in the current background color fades in,
      everything is reset underneath it, then it fades away (the stage itself is never faded) */
   #fadeCover {
     position: fixed; inset: 0; z-index: 60; pointer-events: none;
     background: var(--bg); opacity: 0;
-    transition: opacity .45s ease, background-color .35s ease;
+    transition: opacity .45s ease;
   }
-  html.theme-dark #fadeCover { background: var(--dark-bg); }
-  html.theme-paper #fadeCover { background: var(--paper-bg); }
+  /* (its colour is set by JS when it starts, and it is removed at once afterwards) */
   #fadeCover.on { opacity: 1; pointer-events: auto; }
 
   /* ---------- Journey (route on the left, content on the right) ---------- */
@@ -252,25 +252,26 @@
   }
 
   /* ---------- Dark theme for Section 6 → References (class set by JS past Stop E) ---------- */
-  html.theme-dark, html.theme-dark body, html.theme-dark .journey-stage { background: var(--dark-bg); }
-  html.theme-dark .after { color: var(--dark-ink); }
+  html.theme-dark, html.theme-dark body { background: var(--dark-bg); }
+  /* each section carries its own colours, so the boundary between zones simply slides past */
+  .chapter.zone-dark { background: var(--dark-bg); color: var(--dark-ink); }
+  .chapter.zone-paper { background: var(--paper-bg); color: var(--paper-ink); }
   .after .eyebrow, .after .signature, .after .pill, .next-arrow {
     transition-property: color, background-color, border-color, opacity, transform;
     transition-duration: var(--theme-time), var(--theme-time), var(--theme-time), .3s, .2s;
   }
-  html.theme-dark .after .eyebrow, html.theme-dark .after .signature { color: var(--dark-muted); }
-  html.theme-dark .after .pill { color: var(--dark-ink); border-color: var(--dark-line); }
-  html.theme-dark .after .pill:hover { background: var(--dark-panel); }
+  .zone-dark .eyebrow, .zone-dark .signature { color: var(--dark-muted); }
+  .zone-dark .pill { color: var(--dark-ink); border-color: var(--dark-line); }
+  .zone-dark .pill:hover { background: var(--dark-panel); }
   html.theme-dark .next-arrow { background: var(--dark-ink); color: var(--dark-bg); }
   html.theme-dark .sidebox { background: var(--dark-panel); color: var(--dark-ink); box-shadow: -8px 0 30px rgba(0,0,0,.35); }
   html.theme-dark .sidebox .close { color: var(--dark-muted); }
   html.theme-dark .backdrop { background: rgba(0,0,0,.35); }
   /* paper theme for the Author's Note + References */
-  html.theme-paper, html.theme-paper body, html.theme-paper .journey-stage { background: var(--paper-bg); }
-  html.theme-paper .after { color: var(--paper-ink); }
-  html.theme-paper .after .eyebrow, html.theme-paper .after .signature { color: var(--paper-muted); }
-  html.theme-paper .after .pill { color: var(--paper-ink); border-color: var(--paper-line); }
-  html.theme-paper .after .pill:hover { background: var(--paper-panel); }
+  html.theme-paper, html.theme-paper body { background: var(--paper-bg); }
+  .zone-paper .eyebrow, .zone-paper .signature { color: var(--paper-muted); }
+  .zone-paper .pill { color: var(--paper-ink); border-color: var(--paper-line); }
+  .zone-paper .pill:hover { background: var(--paper-panel); }
   html.theme-paper .next-arrow { background: var(--paper-ink); color: var(--paper-bg); }
 
   /* ---------- Right-side navigation (whole site, from Origin on) ---------- */
@@ -383,7 +384,7 @@
     --chart-soft: rgba(43, 40, 36, .12);     /* chart background shapes / map land */
     --chart-muted: rgba(43, 40, 36, .45);    /* secondary bars and lines */
   }
-  html.theme-dark .after {
+  .zone-dark {
     --chart-accent: var(--dark-accent);
     --chart-soft: rgba(236, 230, 218, .14);
     --chart-muted: rgba(236, 230, 218, .5);
@@ -417,7 +418,7 @@
     filter: saturate(.88);                       /* a little softer, so photos sit with the page colors */
   }
   .photo-credit { font-size: 12.5px; opacity: .72; margin-top: 8px; text-align: center; }
-  html.theme-dark .after .photo img { box-shadow: 0 12px 32px rgba(0, 0, 0, .45); filter: saturate(.8) brightness(.92); }
+  .zone-dark .photo img { box-shadow: 0 12px 32px rgba(0, 0, 0, .45); filter: saturate(.8) brightness(.92); }
   /* Section 8: the photo sits beside the Malaysia paragraph on wider screens */
   @media (min-width: 720px) {
     .photo-side { float: right; width: 44%; margin: 6px 0 14px 28px; }
@@ -1949,22 +1950,33 @@ function updateNav(pos, track) {
   });
 }
 
+/* each section's own colours: Section 6–8 dark, Author's Note + References paper */
+chapters.forEach((c, k) => c.classList.add(k < chapters.findIndex(x => x.id === "note") ? "zone-dark" : "zone-paper"));
+
 /* color zones (colors: --bg, --dark-*, --paper-* at the top of the <style>) */
 const PAPER_FROM = chapters.findIndex(c => c.id === "note");   // the paper zone starts at the Author's Note
 let themeNow = "journey";
 /* phone Safari's top and bottom bars take this color: keep it equal to the page background */
 const themeMeta = document.querySelector('meta[name="theme-color"]');
 const ZONE_BG_VAR = { journey: "--bg", dark: "--dark-bg", paper: "--paper-bg" };
-function syncThemeColor(override) {
-  const c = override || getComputedStyle(root).getPropertyValue(ZONE_BG_VAR[themeNow]).trim();
-  if (themeMeta && c) themeMeta.setAttribute("content", c);
-}
-function setTheme(name) {            // "journey" | "dark" | "paper"
-  if (name === themeNow) return;
+/* THE place that sets the colours for the zone on screen ("journey" | "dark" | "paper"):
+   - <html> / <body> background and <meta name="theme-color"> change INSTANTLY
+     (phone Safari takes its top / bottom bar colour from these — a fade would leave it behind)
+   - classes on <html> recolour the small overlays (navigation, arrows, language button)
+   Called for every zone change: forwards, backwards, navigation jumps, Back to top.
+   override = a colour to use instead (the card view while it covers the screen). */
+function applyZoneColors(name, override) {
   themeNow = name;
   root.classList.toggle("theme-dark", name === "dark");
   root.classList.toggle("theme-paper", name === "paper");
-  syncThemeColor();
+  const c = override || getComputedStyle(root).getPropertyValue(ZONE_BG_VAR[name]).trim();
+  root.style.backgroundColor = c;
+  document.body.style.backgroundColor = c;
+  if (themeMeta) themeMeta.setAttribute("content", c);
+}
+function syncThemeColor(override) { applyZoneColors(themeNow, override); }
+function setTheme(name) {            // called on every frame: only acts when the zone really changes
+  if (name !== themeNow) applyZoneColors(name);
 }
 
 /* join them: the sections start one screen after Stop E, so between the two
@@ -2116,8 +2128,7 @@ function resetToStart() {
   layout();
   introY = VH;                                         // the Start screen covers the map again
   magnet.settleAt(0, 0);                               // red dot + camera back at Origin, colors back to the Journey
-  setTheme("journey");
-  syncThemeColor();                                    // phone browser bars back to the Start screen color
+  applyZoneColors("journey");                          // colours + phone browser bars back to the Start screen
   showStopContent(-1);                                 // nothing showing yet
   chapters.forEach(c => c.classList.remove("in"));
   render();
@@ -2127,10 +2138,15 @@ function backToTop() {
   if (mode !== "journey" || magnet.moving() || magnet.phase === "drag") return;
   magnet.setBusy(true);                                // no input while fading
   const cover = $("fadeCover");
+  cover.style.backgroundColor = getComputedStyle(root).getPropertyValue(ZONE_BG_VAR[themeNow]).trim();
   cover.classList.add("on");
   setTimeout(() => {
     resetToStart();
-    requestAnimationFrame(() => requestAnimationFrame(() => cover.classList.remove("on")));
+    cover.style.transition = "none";                   // gone at once (no fading colour left on screen)
+    cover.classList.remove("on");
+    void cover.offsetWidth;
+    cover.style.transition = "";
+    if (!REDUCED) opening.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 450, easing: "ease" });   // Start screen fades in
     $("startBtn").focus({ preventScroll: true });
   }, REDUCED ? 0 : 480);
 }
@@ -2407,7 +2423,7 @@ layout();
 render();
 updateArrows();
 setLang(readSavedLang(), false);      // English unless 中文 was chosen before
-syncThemeColor();
+applyZoneColors("journey");
 </script>
 </body>
 </html>
