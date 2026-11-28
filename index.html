@@ -102,10 +102,13 @@
      everything is reset underneath it, then it fades away (the stage itself is never faded) */
   #fadeCover {
     position: fixed; inset: 0; z-index: 60; pointer-events: none;
+    display: none;                         /* only exists while "Back to top" is fading */
     background: var(--bg); opacity: 0;
     transition: opacity .45s ease;
   }
-  /* (its colour is set by JS when it starts, and it is removed at once afterwards) */
+  /* its colour is set by JS when it starts; afterwards it is taken out of the page completely
+     (an invisible full-screen layer can still tint phone Safari's top / bottom bars) */
+  #fadeCover.show { display: block; }
   #fadeCover.on { opacity: 1; pointer-events: auto; }
 
   /* ---------- Journey (route on the left, content on the right) ---------- */
@@ -2139,15 +2142,21 @@ function backToTop() {
   magnet.setBusy(true);                                // no input while fading
   const cover = $("fadeCover");
   cover.style.backgroundColor = getComputedStyle(root).getPropertyValue(ZONE_BG_VAR[themeNow]).trim();
+  cover.classList.add("show");
+  void cover.offsetWidth;                              // let it appear before it fades in
   cover.classList.add("on");
   setTimeout(() => {
     resetToStart();
-    cover.style.transition = "none";                   // gone at once (no fading colour left on screen)
-    cover.classList.remove("on");
-    void cover.offsetWidth;
-    cover.style.transition = "";
+    // take the cover out of the page completely, and clear its old (yellow / dark) colour
+    cover.classList.remove("on", "show");
+    cover.style.backgroundColor = "";
     if (!REDUCED) opening.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 450, easing: "ease" });   // Start screen fades in
     $("startBtn").focus({ preventScroll: true });
+    // everything is reset: set the Start screen colours once more, and again on the next frames
+    // (html + body background + theme-color), in case Safari refreshes its bars late
+    applyZoneColors("journey");
+    requestAnimationFrame(() => requestAnimationFrame(() => applyZoneColors("journey")));
+    setTimeout(() => { if (mode === "start") applyZoneColors("journey"); }, 500);
   }, REDUCED ? 0 : 480);
 }
 $("toTopBtn").addEventListener("click", backToTop);
