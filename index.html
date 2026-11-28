@@ -92,9 +92,17 @@
   .pill:hover { background: var(--card); }
   .refs .to-top { text-align: center; margin-top: 48px; }
   .refs .to-top .pill { padding: 8px 22px; font-size: 16px; }
-  /* "Back to top": everything fades out, then the Start screen fades back in */
-  .journey-stage, .after { transition: opacity .45s ease, background-color var(--theme-time) ease, color var(--theme-time) ease; }
-  body.fading .journey-stage, body.fading .after { opacity: 0; }
+  .journey-stage, .after { transition: background-color var(--theme-time) ease, color var(--theme-time) ease; }
+  /* "Back to top": a full-screen cover in the current background color fades in,
+     everything is reset underneath it, then it fades away (the stage itself is never faded) */
+  #fadeCover {
+    position: fixed; inset: 0; z-index: 60; pointer-events: none;
+    background: var(--bg); opacity: 0;
+    transition: opacity .45s ease, background-color .35s ease;
+  }
+  html.theme-dark #fadeCover { background: var(--dark-bg); }
+  html.theme-paper #fadeCover { background: var(--paper-bg); }
+  #fadeCover.on { opacity: 1; pointer-events: auto; }
 
   /* ---------- Journey (route on the left, content on the right) ---------- */
   /* the map: everything is placed by JS in map coordinates (see ROUTE) */
@@ -261,15 +269,16 @@
   html.theme-paper .after .pill:hover { background: var(--paper-panel); }
   html.theme-paper .next-arrow { background: var(--paper-ink); color: var(--paper-bg); }
 
-  /* ---------- Right-side navigation (Section 6 → References) ---------- */
+  /* ---------- Right-side navigation (whole site, from Origin on) ---------- */
   .sec-nav {
     position: fixed; right: 18px; top: 50%; z-index: 14;
     display: flex; flex-direction: column; align-items: center;
     transform: translateY(-50%);
     opacity: 0; visibility: hidden;
     transition: opacity .5s ease, visibility 0s linear .5s;
-    --nav-ink: var(--dark-ink); --nav-accent: var(--dark-accent); --nav-panel: var(--dark-panel);
+    --nav-ink: var(--ink); --nav-accent: var(--red); --nav-panel: var(--card);     /* Journey colors */
   }
+  html.theme-dark .sec-nav { --nav-ink: var(--dark-ink); --nav-accent: var(--dark-accent); --nav-panel: var(--dark-panel); }
   .sec-nav.show { opacity: 1; visibility: visible; transition: opacity .5s ease; }
   html.theme-paper .sec-nav { --nav-ink: var(--paper-ink); --nav-accent: var(--paper-ink); --nav-panel: var(--paper-panel); }
   .sec-dot {
@@ -284,7 +293,8 @@
   .sec-dot:hover::before, .sec-dot:focus-visible::before { opacity: 1; }
   .sec-dot.on::before { background: var(--nav-accent); border-color: var(--nav-accent); opacity: 1; transform: scale(1.25); }
   .sec-dot:focus-visible { outline: 2px solid var(--nav-ink); outline-offset: 1px; border-radius: 50%; }
-  .sec-line { position: relative; width: 2px; height: 30px; }
+  .sec-line { position: relative; width: 2px; height: 26px; }
+  .sec-gap { height: 22px; }                     /* space between the Journey dots and the section dots */
   .sec-line::before { content: ""; position: absolute; inset: 0; background: var(--nav-ink); opacity: .22; border-radius: 1px; }
   .sec-fill {
     position: absolute; inset: 0; background: var(--nav-accent); border-radius: 1px;
@@ -306,7 +316,10 @@
     .sec-nav { right: 4px; }
     .sec-dot { width: 16px; height: 16px; }
     .sec-dot::before { width: 7px; height: 7px; border-width: 1.2px; }
-    .sec-line { height: 20px; width: 1.5px; }
+    .sec-nav { right: 2px; }
+    .sec-dot { width: 14px; height: 14px; }
+    .sec-line { height: 16px; width: 1.5px; }
+    .sec-gap { height: 14px; }
     .sec-tip { display: none; }
   }
 
@@ -419,7 +432,7 @@
     .card.peek .card-inner { animation: none; }
     .card:hover { transform: none !important; }
     .card-inner, .stop-dot, .mark image, .sidebox, .backdrop,
-    .detail, .detail-scroll, .detail-back, .journey-stage, .after,
+    .detail, .detail-scroll, .detail-back, .journey-stage, .after, #fadeCover,
     html, body, .eyebrow, .signature, .pill, .next-arrow { transition: none !important; }
   }
 </style>
@@ -565,13 +578,15 @@
   </div>
 </div>
 
+<div id="fadeCover" aria-hidden="true"></div>
+
 <!-- language switch (top-right) -->
 <button class="lang-toggle" id="langToggle" type="button" aria-label="切换到中文"><span data-l="en" class="on">EN</span><span class="sep">/</span><span data-l="zh">中</span></button>
 
 <button class="next-arrow" id="nextArrow" aria-label="Go to the next part" data-ui-aria="nextPart">↓</button>
 <button class="next-arrow prev-arrow" id="prevArrow" aria-label="Go back to the previous part" data-ui-aria="prevPart">↑</button>
 
-<!-- right-side navigation for Section 6 → References (built by JS: buildSecNav) -->
+<!-- right-side navigation for the whole site (built by JS: buildSecNav) -->
 <nav class="sec-nav" id="secNav" aria-label="Sections" data-ui-aria="secNav"></nav>
 
 <script>
@@ -1503,7 +1518,8 @@ function placeContent(s, o) {
   // and as much more as needed to keep the whole group on screen
   const gl = Math.min(-dotR, r.left - mx), gr = Math.max(dotR, r.left - mx + width);
   const gt = Math.min(-dotR, r.top - my), gb = Math.max(dotR, r.top - my + height);
-  const fx = clampN((gl + gr) / 2 * FRAME_SHIFT, gr - (VW / 2 - margin), gl + (VW / 2 - margin));
+  const mR = small ? margin + 8 : 64;                    // keep clear of the right-side navigation
+  const fx = clampN((gl + gr) / 2 * FRAME_SHIFT, gr - (VW / 2 - mR), gl + (VW / 2 - margin));
   const fy = clampN((gt + gb) / 2 * FRAME_SHIFT, gb - (VH / 2 - margin), gt + (VH / 2 - margin));
   s.frame = { x: fx, y: fy };
 }
@@ -1587,8 +1603,10 @@ function createMagnet(track) {
       m.pos += step;
       lastStep = Math.abs(step) / f;
       m.redraw();
-      const d = m.pos - anchor, dir = Math.sign(d), sp = span(dir);
-      if (sp && Math.abs(d) >= CAPTURE_POINT * sp) startPull(m.idx + dir, lastStep);   // ② captured
+      // the direction is ALWAYS the direction of this swipe (sign of R), never where the picture
+      // happens to be: after fast reading the picture can still be behind the edge it is leaving
+      const dir = Math.sign(R), sp = span(dir), d = (m.pos - anchor) * dir;
+      if (dir && sp && d >= CAPTURE_POINT * sp) startPull(m.idx + dir, lastStep);   // ② captured
     } else if (m.phase === "pull") {
       // ② the next unit pulls: accelerate, never above the speed limit
       vel = Math.min(MAX_FOLLOW_SPEED, vel + MAGNET_ACCEL * f);
@@ -1693,8 +1711,9 @@ function createMagnet(track) {
   };
   m.release = function (flick = false) {
     if (m.phase !== "drag") return;
-    const off = dragOffset(), d = m.pos - anchor, dir = Math.sign(off || d), sp = span(dir);
-    const go = sp && (Math.abs(d) >= CAPTURE_POINT * sp || Math.abs(off) >= CAPTURE_POINT * sp || bigWheel || flick);
+    const dir = Math.sign(R), off = dragOffset(), sp = span(dir);
+    const d = (m.pos - anchor) * dir;                  // progress in the swipe's own direction only
+    const go = dir && sp && (d >= CAPTURE_POINT * sp || Math.abs(off) >= CAPTURE_POINT * sp || bigWheel || flick);
     bigWheel = false;
     if (go) startPull(m.idx + dir, lastStep);
     else startBack();
@@ -1857,56 +1876,69 @@ const sectionsTrack = {
   ze: k => chTop[k] - chTop[0] + Math.max(0, chH[k] - VH),
   draw(pos) {
     after.style.transform = `translate3d(0, ${-pos}px, 0)`;
-    updateSecNav(pos);
   },
   arrive: k => chapters.forEach((c, j) => c.classList.toggle("in", j === k)),   // title → paragraphs fade up
   leave: () => chapters.forEach(c => c.classList.remove("in"))
 };
 
-/* ---------- right-side navigation: 5 dots, lines that fill as you read ---------- */
+/* ---------- right-side navigation for the whole site (from Origin on) ----------
+   Two groups of dots: Origin + Stops A–E, then Section 6 → References.
+   The line between two dots fills as you move from one to the next
+   (on the map: as the red dot travels; in the sections: as you read). */
 const secNav = $("secNav");
-const secDots = [], secFills = [];
+const navDots = [], navFills = [];                 // navFills[u] = line from unit u to u + 1 (none after Stop E)
 function buildSecNav() {
-  chapters.forEach((c, k) => {
-    if (k > 0) {
-      const line = document.createElement("span");
-      line.className = "sec-line";
-      const fill = document.createElement("span");
-      fill.className = "sec-fill";
-      line.appendChild(fill);
-      secNav.appendChild(line);
-      secFills.push(fill);
+  const total = STOPS.length + chapters.length;
+  for (let u = 0; u < total; u++) {
+    if (u > 0) {
+      if (u === STOPS.length) {
+        const gap = document.createElement("span");
+        gap.className = "sec-gap";                   // space between the two groups
+        secNav.appendChild(gap);
+      } else {
+        const line = document.createElement("span");
+        line.className = "sec-line";
+        const fill = document.createElement("span");
+        fill.className = "sec-fill";
+        line.appendChild(fill);
+        secNav.appendChild(line);
+        navFills[u - 1] = fill;
+      }
     }
     const dot = document.createElement("button");
     dot.type = "button";
     dot.className = "sec-dot";
     dot.innerHTML = '<span class="sec-tip"></span>';
-    dot.addEventListener("click", () => { if (mode === "journey") magnet.jumpTo(FIRST_CH + k); });
+    dot.addEventListener("click", () => { if (mode === "journey") magnet.jumpTo(u); });
     secNav.appendChild(dot);
-    secDots.push(dot);
-  });
+    navDots.push(dot);
+  }
 }
-/* titles next to the dots, in the current language */
+/* names next to the dots, in the current language */
 function secNavLabels() {
   const T = I18N[lang];
-  ["s6", "s7", "s8", "note"].concat(["refs"]).forEach((id, k) => {
+  const ids = STOPS.map(s => s.id).concat(["s6", "s7", "s8", "note", "refs"]);
+  ids.forEach((id, u) => {
     const label = id === "refs" ? t("references") : localTitle(T[id + ".title"]);
-    secDots[k].querySelector(".sec-tip").textContent = label;
-    secDots[k].setAttribute("aria-label", label);
+    navDots[u].querySelector(".sec-tip").textContent = label;
+    navDots[u].setAttribute("aria-label", label);
   });
 }
-/* pos = how far the sections column has moved (0 = top of Section 6) */
-let secOn = -1;
-function updateSecNav(pos) {
-  if (!secDots.length) return;
-  const n = chapters.length;
+/* pos = camera position on the whole track; track = the joined track (for its resting points) */
+let navOn = -1;
+function updateNav(pos, track) {
+  if (!navDots.length) return;
+  secNav.classList.toggle("show", mode === "journey" && introY < 1);   // not on the Start screen
   let cur = 0;
-  for (let k = 0; k < n; k++) if (pos >= sectionsTrack.zs(k) - VH / 2) cur = k;   // the part filling most of the screen
-  if (cur !== secOn) { secOn = cur; secDots.forEach((d, k) => d.classList.toggle("on", k === cur)); }
-  for (let k = 0; k < n - 1; k++) {
-    const a = sectionsTrack.zs(k), b = sectionsTrack.zs(k + 1);
-    secFills[k].style.transform = `scaleY(${clampN((pos - a) / (b - a), 0, 1).toFixed(3)})`;
+  for (let u = 1; u < track.count; u++) {
+    if (pos >= (track.ze(u - 1) + track.zs(u)) / 2) cur = u;            // past halfway to it
   }
+  if (cur !== navOn) { navOn = cur; navDots.forEach((d, u) => d.classList.toggle("on", u === cur)); }
+  navFills.forEach((fill, u) => {
+    if (!fill) return;
+    const a = track.zs(u), b = track.zs(u + 1);
+    fill.style.transform = `scaleY(${clampN((pos - a) / (b - a), 0, 1).toFixed(3)})`;
+  });
 }
 
 /* color zones (colors: --bg, --dark-*, --paper-* at the top of the <style>) */
@@ -1935,7 +1967,7 @@ function joinTracks(A, B) {
       if (pos - endA() > VH / 2) theme = "dark";                                  // Section 6, 7, 8
       if (pos - startB() > B.zs(PAPER_FROM) - VH / 2) theme = "paper";            // Author's Note, References
       setTheme(theme);
-      secNav.classList.toggle("show", theme !== "journey");          // right-side navigation only from Section 6 on
+      updateNav(pos, this);                                          // right-side navigation
     },
     arrive(u) {
       if (u < A.count) { B.leave(); A.arrive(u); }
@@ -2053,19 +2085,35 @@ arrow.addEventListener("click", () => {
 upArrow.addEventListener("click", () => stepDir(-1, VH * 0.85, false));
 
 /* "Back to top" at the end of References: fade out, reset to the Start screen, fade in */
+/* put everything back exactly as when the page was first opened */
+function resetToStart() {
+  closeSide();
+  mode = "start";
+  root.classList.remove("locked", "lang-out");
+  root.classList.add("journey-mode");
+  window.scrollTo(0, 0);
+  if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+  stage.classList.remove("away");
+  stage.style.transform = "";
+  setSizes();                                          // the phone's screen height may have changed meanwhile
+  measureChapters();
+  layout();
+  introY = VH;                                         // the Start screen covers the map again
+  magnet.settleAt(0, 0);                               // red dot + camera back at Origin, colors back to the Journey
+  setTheme("journey");
+  showStopContent(-1);                                 // nothing showing yet
+  chapters.forEach(c => c.classList.remove("in"));
+  render();
+  updateArrows();
+}
 function backToTop() {
   if (mode !== "journey" || magnet.moving() || magnet.phase === "drag") return;
   magnet.setBusy(true);                                // no input while fading
-  document.body.classList.add("fading");
+  const cover = $("fadeCover");
+  cover.classList.add("on");
   setTimeout(() => {
-    mode = "start";
-    introY = VH;                                       // Start screen covers the map again
-    magnet.settleAt(0, 0);                             // camera back at Origin, behind the Start screen
-    showStopContent(-1);
-    chapters.forEach(c => c.classList.remove("in"));
-    render();
-    updateArrows();
-    document.body.classList.remove("fading");
+    resetToStart();
+    requestAnimationFrame(() => requestAnimationFrame(() => cover.classList.remove("on")));
     $("startBtn").focus({ preventScroll: true });
   }, REDUCED ? 0 : 480);
 }
